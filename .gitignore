@@ -1,0 +1,32 @@
+# Compiled binaries and libraries
+*.exe
+*.o
+*.obj
+*.a
+*.dll
+
+# Build and distribution directories
+build/
+.dist/
+bin/
+
+# Temporary / local save data
+savedgame.txt
+*.log
+
+# Archives & temporary backups
+*.zip
+*.tar.gz
+*.rar
+
+# IDE / Editor configuration
+.vscode/
+.vs/
+.idea/
+*.suo
+*.user
+
+# OS-generated files
+Thumbs.db
+[Dd]esktop.ini
+.DS_Store

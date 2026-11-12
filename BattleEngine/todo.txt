@@ -1,0 +1,6 @@
+-- visual changes
+
+-- to run:
+g++ -std=c++17 src/Character.cpp src/StatusEffect.cpp src/Equipment.cpp src/Samurai.cpp src/Psychic.cpp src/Archer.cpp src/Healer.cpp src/TurnManager.cpp src/SkillTree.cpp src/SkillTrie.cpp src/Knapsack.cpp src/LootSystem.cpp src/EnemyAI.cpp src/Battle.cpp src/Gauntlet.cpp src/GameController.cpp src/BattleRenderer.cpp src/main_sfml_game.cpp -Iinclude -lsfml-audio -lsfml-graphics -lsfml-window -lsfml-system -o battle_gauntlet.exe
+
+./battle_gauntlet.exe

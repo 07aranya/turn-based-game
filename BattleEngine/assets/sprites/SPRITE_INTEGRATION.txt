@@ -1,0 +1,11 @@
+Sprite integration completed.
+
+The project now contains individual transparent character sprites for:
+- Samurai
+- Archer
+- Healer
+- Psychic
+
+Each has: front, back, left, right, attack.
+
+BattleRenderer.cpp already loads the front and back files from assets/sprites/, so the player/enemy battle characters use the new artwork automatically when running from the BattleEngine directory.
