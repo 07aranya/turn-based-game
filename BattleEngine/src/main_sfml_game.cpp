@@ -276,6 +276,9 @@ int main() {
             &game.getGauntlet().getPlayerSkillTree(), itemMenuOpen);
         const bool showingTransition = progress == GameProgress::FIGHT_WON ||
                                        progress == GameProgress::FIGHT_RESTARTED;
+        if (showingTransition || progress == GameProgress::RUN_COMPLETE) {
+            renderer.stopBattleBgm();
+        }
 
         if (progress == GameProgress::RUN_COMPLETE) {
             message = "You cleared all eight fights! Close the window to exit.";
@@ -338,11 +341,11 @@ int main() {
                     itemMenuOpen = false;
                     const Battle* currentBattle = game.getCurrentBattle();
                     if (currentBattle && currentBattle->getPotionsRemaining() > 0) {
-                        progress = game.submitPlayerActionStep(PlayerAction::ITEM);
+                        progress = game.submitPlayerActionStep(PlayerAction::ITEM, input.value);
                         updateMessage(game, progress, message, transitionEndsAt);
                         if (guidedBattle) ++tutorialStep;
                     } else {
-                        message = "No potions remain. Choose another action.";
+                        message = "No items remain. Choose another action.";
                     }
                 } else if (skillTreeOpen && input.type == BattleInputType::UNLOCK_SKILL) {
                     const std::vector<SkillNode*> nodes =

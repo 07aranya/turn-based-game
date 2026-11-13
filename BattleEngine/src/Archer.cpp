@@ -38,8 +38,9 @@ void Archer::multiShot(Character& target) {
     if (mana < manaCost) return;
     mana -= manaCost;
 
-    // Two smaller hits instead of one big one
-    int perHitDamage = (getAttackPower() * 6 / 10) - target.getDefense();
+    // Multi-Shot fires two rapid arrows.
+    // Defense is split across the volley so rapid shots remain competitive against armor.
+    int perHitDamage = (getAttackPower() * 75 / 100) - (target.getDefense() / 2);
     if (perHitDamage < 1) perHitDamage = 1;
     target.takeDamage(perHitDamage);
     target.takeDamage(perHitDamage);

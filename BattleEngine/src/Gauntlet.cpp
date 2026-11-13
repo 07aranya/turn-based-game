@@ -173,32 +173,58 @@ int Gauntlet::getSkillPointsForFight(int fightNumber) const
 std::unique_ptr<Character> Gauntlet::generateEnemy(int fightNumber)
 {
     int randomChoice = rand() % 4;
-
     std::unique_ptr<Character> enemy;
+
+    const bool isMiniBoss = (fightNumber == 4);
+    const bool isFinalBoss = (fightNumber == 8);
 
     switch (randomChoice)
     {
     case 0:
-        enemy = std::make_unique<Samurai>("Enemy Samurai");
+        enemy = std::make_unique<Samurai>(
+            isFinalBoss ? "Warlord Raiden [BOSS]" :
+            isMiniBoss  ? "Shadowblade Ren [MINI-BOSS]" : "Enemy Samurai");
         break;
     case 1:
-        enemy = std::make_unique<Psychic>("Enemy Psychic");
+        enemy = std::make_unique<Psychic>(
+            isFinalBoss ? "Astral Archon Vael [BOSS]" :
+            isMiniBoss  ? "Void Prophet Malakor [MINI-BOSS]" : "Enemy Psychic");
         break;
     case 2:
-        enemy = std::make_unique<Archer>("Enemy Archer");
+        enemy = std::make_unique<Archer>(
+            isFinalBoss ? "Grand Deadeye Aurelia [BOSS]" :
+            isMiniBoss  ? "Stormbow Sylvan [MINI-BOSS]" : "Enemy Archer");
         break;
     case 3:
-        enemy = std::make_unique<Healer>("Enemy Healer");
+        enemy = std::make_unique<Healer>(
+            isFinalBoss ? "Immortal Seraph Michael [BOSS]" :
+            isMiniBoss  ? "Corrupted Inquisitor [MINI-BOSS]" : "Enemy Healer");
         break;
     }
 
     int enemyLevel = getEnemyLevelForFight(fightNumber);
-
     enemy->setLevel(enemyLevel);
 
     int scaledMaxHp = enemy->getMaxHp() + (enemyLevel - 1) * ENEMY_HP_GAIN;
     int scaledAttack = enemy->getAttackPower() + (enemyLevel - 1) * ENEMY_ATTACK_GAIN;
     int scaledDefense = enemy->getDefense() + (enemyLevel - 1) * ENEMY_DEFENSE_GAIN;
+
+    // Boss stat scaling and skill unlocks
+    int bossPoints = 99;
+    if (isMiniBoss) {
+        scaledMaxHp += scaledMaxHp / 4;          // +25% HP
+        scaledAttack += scaledAttack * 15 / 100; // +15% Atk
+        scaledDefense += scaledDefense / 10;     // +10% Def
+        enemy->unlockSkill(1, bossPoints);
+        enemy->unlockSkill(2, bossPoints);
+    } else if (isFinalBoss) {
+        scaledMaxHp += scaledMaxHp / 2;          // +50% HP
+        scaledAttack += scaledAttack * 3 / 10;   // +30% Atk
+        scaledDefense += scaledDefense / 5;      // +20% Def
+        enemy->unlockSkill(1, bossPoints);
+        enemy->unlockSkill(2, bossPoints);
+        enemy->unlockSkill(3, bossPoints);      // Capstone
+    }
 
     enemy->scaleStats(scaledMaxHp, scaledAttack, scaledDefense);
     return enemy;

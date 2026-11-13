@@ -39,6 +39,11 @@ BattleRenderer's sprite filenames use the correct spelling "psychic" regardless.
 - [x] GameController-backed SFML gauntlet entry point with skill, inventory, and skill-tree overlays
 - [x] SFML main menu, four-class selector, class-stat Help table, feature and concepts pages
 - [x] Saved-game loading and automatic checkpoints after run start, wins, class changes, and skill unlocks
+- [x] Dynamic attack animations with dedicated class attack sprites and lunges
+- [x] Floating combat numbers (damage taken, healing received) and smooth damage-trail HP/mana bars
+- [x] Procedural 8-bit battle BGM, potion heal chime, and skill sound synthesis
+- [x] Expanded consumables bag (Health Potion, Mana Elixir, Purifying Tonic)
+- [x] Gauntlet Boss Tiers: Midpoint Mini-Boss (Fight 4) and Final Boss Champion (Fight 8) with unlocked high-tier skills
 
 
 
@@ -94,9 +99,8 @@ New runs open a skippable first-battle guide; press Space to continue or Escape 
 
 The game writes `savedgame.txt` at run start and after each win, class change, or skill unlock, and displays checkpoint success or failure. Load restores the class, fight, skill points, unlocked skills, and inventory; the current fight restarts with full HP and mana.
 
-## Known balance note (not a bug - flagged for playtesting)
-Archer's Multi-Shot underperforms Piercing Shot against high-defense targets -
-retune the per-hit multiplier once real playtesting numbers are available.
+## Balance tuning
+- Archer's Multi-Shot was retuned (75% attack power per hit, with target defense split across the volley), making it reliably stronger than Piercing Shot against low-to-medium armor while rewarding its higher 12-mana cost.
 
 ## Design doc
 See project chat history / shared doc for full game design (stats, skill trees, gauntlet rules).

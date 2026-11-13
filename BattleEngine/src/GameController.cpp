@@ -40,7 +40,10 @@ GameProgress GameController::resolveBattleOutcome(Battle& battle) {
         if (action.actor == battle.getPlayer()->getName()) {
             lastFightSummary.damageDealt += std::max(0, action.damage);
             lastFightSummary.healingReceived += action.healing;
-            if (action.action == "Potion") ++lastFightSummary.itemsUsed;
+            if (action.action == "Potion" || action.action == "Health Potion" ||
+                action.action == "Mana Elixir" || action.action == "Purifying Tonic") {
+                ++lastFightSummary.itemsUsed;
+            }
         } else if (action.target == battle.getPlayer()->getName()) {
             lastFightSummary.damageTaken += std::max(0, action.damage);
         }

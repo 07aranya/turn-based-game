@@ -28,6 +28,69 @@ bool makeTone(sf::SoundBuffer& buffer, float startFrequency, float endFrequency,
     return buffer.loadFromSamples(samples.data(), samples.size(), 1, sampleRate,
                                   {sf::SoundChannel::Mono});
 }
+
+bool makeChime(sf::SoundBuffer& buffer, const std::vector<float>& notes,
+               unsigned int noteDurationMs, float amplitude) {
+    constexpr unsigned int sampleRate = 22050;
+    const std::size_t noteSamples = static_cast<std::size_t>(sampleRate) * noteDurationMs / 1000;
+    const std::size_t totalSamples = noteSamples * notes.size();
+    std::vector<std::int16_t> samples(totalSamples);
+    for (std::size_t n = 0; n < notes.size(); ++n) {
+        double phase = 0.0;
+        const float freq = notes[n];
+        for (std::size_t i = 0; i < noteSamples; ++i) {
+            const float progress = static_cast<float>(i) / static_cast<float>(noteSamples);
+            phase += 6.283185307179586 * freq / sampleRate;
+            const float envelope = (1.f - progress);
+            samples[n * noteSamples + i] = static_cast<std::int16_t>(std::sin(phase) * amplitude * envelope * 32767.f);
+        }
+    }
+    return buffer.loadFromSamples(samples.data(), samples.size(), 1, sampleRate,
+                                  {sf::SoundChannel::Mono});
+}
+
+bool makeBgmLoop(sf::SoundBuffer& buffer) {
+    constexpr unsigned int sampleRate = 22050;
+    constexpr float bpm = 125.f;
+    constexpr float beatSec = 60.f / bpm;
+    constexpr unsigned int totalBeats = 16;
+    const std::size_t totalSamples = static_cast<std::size_t>(sampleRate * beatSec * totalBeats);
+    std::vector<std::int16_t> samples(totalSamples, 0);
+
+    const float bassNotes[16] = {
+        110.f, 110.f, 130.81f, 110.f,
+        146.83f, 110.f, 164.81f, 146.83f,
+        110.f, 110.f, 130.81f, 110.f,
+        196.f, 164.81f, 146.83f, 130.81f
+    };
+
+    const float melodyNotes[16] = {
+        440.f, 523.25f, 587.33f, 659.25f,
+        587.33f, 523.25f, 440.f, 392.f,
+        440.f, 659.25f, 587.33f, 523.25f,
+        587.33f, 523.25f, 440.f, 440.f
+    };
+
+    for (unsigned int b = 0; b < 16; ++b) {
+        const std::size_t startSample = static_cast<std::size_t>(b * beatSec * sampleRate);
+        const std::size_t beatSamples = static_cast<std::size_t>(beatSec * sampleRate);
+        double bassPhase = 0.0;
+        double melPhase = 0.0;
+        for (std::size_t i = 0; i < beatSamples && (startSample + i) < totalSamples; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(beatSamples);
+            bassPhase += 6.283185307179586 * bassNotes[b] / sampleRate;
+            float bass = (std::sin(bassPhase) > 0.f ? 0.07f : -0.07f) * (1.f - t * 0.4f);
+
+            melPhase += 6.283185307179586 * melodyNotes[b] / sampleRate;
+            float mel = (std::asin(std::sin(melPhase)) * (2.f / 3.14159f)) * 0.05f * (1.f - t * 0.6f);
+
+            float mix = bass + mel;
+            samples[startSample + i] = static_cast<std::int16_t>(mix * 32767.f);
+        }
+    }
+    return buffer.loadFromSamples(samples.data(), samples.size(), 1, sampleRate,
+                                  {sf::SoundChannel::Mono});
+}
 }
 
 BattleRenderer::BattleRenderer(unsigned int width, unsigned int height)
@@ -96,6 +159,15 @@ void BattleRenderer::initializeSounds() {
         victorySound = std::make_unique<sf::Sound>(victorySoundBuffer);
     if (makeTone(defeatSoundBuffer, 250.f, 115.f, 320, 0.3f))
         defeatSound = std::make_unique<sf::Sound>(defeatSoundBuffer);
+    if (makeChime(healSoundBuffer, {440.f, 554.37f, 659.25f, 880.f}, 75, 0.25f))
+        healSound = std::make_unique<sf::Sound>(healSoundBuffer);
+    if (makeTone(skillSoundBuffer, 320.f, 640.f, 140, 0.25f))
+        skillSound = std::make_unique<sf::Sound>(skillSoundBuffer);
+    if (makeBgmLoop(battleBgmBuffer)) {
+        battleBgm = std::make_unique<sf::Sound>(battleBgmBuffer);
+        battleBgm->setLooping(true);
+        battleBgm->setVolume(40.f);
+    }
 }
 
 void BattleRenderer::playHitSound() {
@@ -113,6 +185,32 @@ void BattleRenderer::playResultSound(bool playerWon) {
     }
 }
 
+void BattleRenderer::playHealSound() {
+    if (healSound) {
+        healSound->stop();
+        healSound->play();
+    }
+}
+
+void BattleRenderer::playSkillSound() {
+    if (skillSound) {
+        skillSound->stop();
+        skillSound->play();
+    }
+}
+
+void BattleRenderer::startBattleBgm() {
+    if (battleBgm && battleBgm->getStatus() != sf::Sound::Status::Playing) {
+        battleBgm->play();
+    }
+}
+
+void BattleRenderer::stopBattleBgm() {
+    if (battleBgm && battleBgm->getStatus() == sf::Sound::Status::Playing) {
+        battleBgm->stop();
+    }
+}
+
 std::string BattleRenderer::getSpriteFilename(ClassType type, bool backView) const {
     std::string className;
     switch (type) {
@@ -123,6 +221,17 @@ std::string BattleRenderer::getSpriteFilename(ClassType type, bool backView) con
     }
     std::string suffix = backView ? "_back.png" : "_front.png";
     return "assets/sprites/" + className + suffix;
+}
+
+std::string BattleRenderer::getAttackSpriteFilename(ClassType type) const {
+    std::string className;
+    switch (type) {
+        case ClassType::SAMURAI: className = "samurai"; break;
+        case ClassType::PYSCHIC: className = "psychic"; break;
+        case ClassType::ARCHER:  className = "archer";  break;
+        case ClassType::HEALER:  className = "healer";  break;
+    }
+    return "assets/sprites/" + className + "_attack.png";
 }
 
 void BattleRenderer::loadClassTextures() {
@@ -143,6 +252,45 @@ void BattleRenderer::loadClassTextures() {
         } else {
             std::cout << "[BattleRenderer] No back sprite found at "
                       << getSpriteFilename(type, true) << " - using placeholder rectangle.\n";
+        }
+
+        sf::Texture attackTex;
+        if (attackTex.loadFromFile(getAttackSpriteFilename(type))) {
+            attackTextures[type] = attackTex;
+        }
+    }
+}
+
+void BattleRenderer::spawnFloatingText(const std::string& text, float x, float y,
+                                       sf::Color color, float duration) {
+    FloatingText ft;
+    ft.text = text;
+    ft.x = x;
+    ft.y = y;
+    ft.color = color;
+    ft.elapsed = 0.f;
+    ft.duration = duration;
+    floatingTexts.push_back(ft);
+}
+
+void BattleRenderer::updateAndDrawFloatingTexts(float dt) {
+    if (!fontLoaded) return;
+    for (auto it = floatingTexts.begin(); it != floatingTexts.end(); ) {
+        it->elapsed += dt;
+        it->y -= 38.f * dt;
+        if (it->elapsed >= it->duration) {
+            it = floatingTexts.erase(it);
+        } else {
+            const float alphaRatio = 1.f - (it->elapsed / it->duration);
+            sf::Color c = it->color;
+            c.a = static_cast<std::uint8_t>(std::clamp(alphaRatio * 255.f, 0.f, 255.f));
+            sf::Text text(font, it->text, 14);
+            text.setPosition({it->x, it->y});
+            text.setFillColor(c);
+            text.setOutlineColor(sf::Color(0, 0, 0, c.a));
+            text.setOutlineThickness(1.5f);
+            window.draw(text);
+            ++it;
         }
     }
 }
@@ -612,6 +760,10 @@ BattleInput BattleRenderer::pollGameInput(bool skillMenuOpen, bool inventoryOpen
                     input = {BattleInputType::CLOSE_OVERLAY, 0};
                 } else if (keyEvent->code == sf::Keyboard::Key::Num1) {
                     input = {BattleInputType::USE_POTION, 0};
+                } else if (keyEvent->code == sf::Keyboard::Key::Num2) {
+                    input = {BattleInputType::USE_POTION, 1};
+                } else if (keyEvent->code == sf::Keyboard::Key::Num3) {
+                    input = {BattleInputType::USE_POTION, 2};
                 }
             } else if (inventoryOpen) {
                 if (keyEvent->code == sf::Keyboard::Key::Escape ||
@@ -743,20 +895,32 @@ void BattleRenderer::drawBackground() {
     window.draw(horizonLine);
 }
 
-void BattleRenderer::drawHealthBar(float x, float y, int currentHp, int maxHp) {
+void BattleRenderer::drawHealthBar(float x, float y, float currentHp, float displayHp, int maxHp) {
     sf::RectangleShape background({BAR_WIDTH, BAR_HEIGHT});
     background.setPosition({x, y});
     background.setFillColor(sf::Color(24, 34, 36));
     window.draw(background);
 
-    float ratio = maxHp > 0 ? static_cast<float>(currentHp) / static_cast<float>(maxHp) : 0.f;
-    if (ratio < 0.f) ratio = 0.f;
-    if (ratio > 1.f) ratio = 1.f;
+    float currentRatio = maxHp > 0 ? currentHp / static_cast<float>(maxHp) : 0.f;
+    float displayRatio = maxHp > 0 ? displayHp / static_cast<float>(maxHp) : 0.f;
+    currentRatio = std::clamp(currentRatio, 0.f, 1.f);
+    displayRatio = std::clamp(displayRatio, 0.f, 1.f);
 
-    sf::RectangleShape fill({BAR_WIDTH * ratio, BAR_HEIGHT});
+    if (displayRatio > currentRatio) {
+        sf::RectangleShape trail({BAR_WIDTH * displayRatio, BAR_HEIGHT});
+        trail.setPosition({x, y});
+        trail.setFillColor(sf::Color(235, 95, 75));
+        window.draw(trail);
+    }
+
+    sf::Color hpColor(74, 207, 107);
+    if (currentRatio < 0.25f) hpColor = sf::Color(220, 60, 60);
+    else if (currentRatio < 0.50f) hpColor = sf::Color(235, 195, 50);
+
+    const float fillRatio = std::min(currentRatio, displayRatio);
+    sf::RectangleShape fill({BAR_WIDTH * fillRatio, BAR_HEIGHT});
     fill.setPosition({x, y});
-
-    fill.setFillColor(sf::Color(74, 207, 107));
+    fill.setFillColor(hpColor);
     window.draw(fill);
 
     sf::RectangleShape border({BAR_WIDTH, BAR_HEIGHT});
@@ -767,18 +931,27 @@ void BattleRenderer::drawHealthBar(float x, float y, int currentHp, int maxHp) {
     window.draw(border);
 }
 
-void BattleRenderer::drawManaBar(float x, float y, int currentMana, int maxMana) {
+void BattleRenderer::drawManaBar(float x, float y, float currentMana, float displayMana, int maxMana) {
     const float barHeight = BAR_HEIGHT * 0.78f;
     sf::RectangleShape background({BAR_WIDTH, barHeight});
     background.setPosition({x, y});
     background.setFillColor(sf::Color(24, 34, 48));
     window.draw(background);
 
-    float ratio = maxMana > 0 ? static_cast<float>(currentMana) / static_cast<float>(maxMana) : 0.f;
-    if (ratio < 0.f) ratio = 0.f;
-    if (ratio > 1.f) ratio = 1.f;
+    float currentRatio = maxMana > 0 ? currentMana / static_cast<float>(maxMana) : 0.f;
+    float displayRatio = maxMana > 0 ? displayMana / static_cast<float>(maxMana) : 0.f;
+    currentRatio = std::clamp(currentRatio, 0.f, 1.f);
+    displayRatio = std::clamp(displayRatio, 0.f, 1.f);
 
-    sf::RectangleShape fill({BAR_WIDTH * ratio, barHeight});
+    if (displayRatio > currentRatio) {
+        sf::RectangleShape trail({BAR_WIDTH * displayRatio, barHeight});
+        trail.setPosition({x, y});
+        trail.setFillColor(sf::Color(140, 160, 230));
+        window.draw(trail);
+    }
+
+    const float fillRatio = std::min(currentRatio, displayRatio);
+    sf::RectangleShape fill({BAR_WIDTH * fillRatio, barHeight});
     fill.setPosition({x, y});
     fill.setFillColor(sf::Color(70, 130, 220));
     window.draw(fill);
@@ -792,33 +965,53 @@ void BattleRenderer::drawManaBar(float x, float y, int currentMana, int maxMana)
 }
 
 void BattleRenderer::drawCharacterPanel(Character* character, float x, float y, bool isPlayer,
-                                        bool hitFlash, float shakeOffset) {
-    const float spriteX = x + shakeOffset;
-    const float spriteY = y;
-    ClassType type = character->getClassType();
-    const auto& textureMap = isPlayer ? backTextures : frontTextures;
-    auto it = textureMap.find(type);
+                                        bool hitFlash, float shakeOffset,
+                                        bool isAttacking, float attackProgress) {
+    float lungeX = 0.f;
+    float lungeY = 0.f;
+    if (isAttacking) {
+        const float lungeProgress = std::sin(attackProgress * 3.14159f);
+        if (isPlayer) {
+            lungeX = lungeProgress * 36.f;
+            lungeY = -lungeProgress * 16.f;
+        } else {
+            lungeX = -lungeProgress * 36.f;
+            lungeY = lungeProgress * 16.f;
+        }
+    }
 
-    if (it != textureMap.end()) {
-        // Real sprite available - draw it, scaled to fit the standard sprite box size
-        sf::Sprite sprite(it->second);
-        sf::Vector2u texSize = it->second.getSize();
+    const float spriteX = x + shakeOffset + lungeX;
+    const float spriteY = y + lungeY;
+    ClassType type = character->getClassType();
+
+    const sf::Texture* chosenTexture = nullptr;
+    if (isAttacking) {
+        auto atkIt = attackTextures.find(type);
+        if (atkIt != attackTextures.end()) chosenTexture = &atkIt->second;
+    }
+    if (!chosenTexture) {
+        const auto& textureMap = isPlayer ? backTextures : frontTextures;
+        auto it = textureMap.find(type);
+        if (it != textureMap.end()) chosenTexture = &it->second;
+    }
+
+    if (chosenTexture) {
+        sf::Sprite sprite(*chosenTexture);
+        sf::Vector2u texSize = chosenTexture->getSize();
         float scale = SPRITE_SIZE / static_cast<float>(std::max(texSize.x, texSize.y));
         sprite.setScale({scale, scale});
         sprite.setPosition({spriteX, spriteY});
         window.draw(sprite);
     } else {
-        // Fallback: colored rectangle placeholder, distinct color per class so
-        // it's still visually readable which class is which before art exists.
         sf::RectangleShape placeholder({80.f, 100.f});
         placeholder.setPosition({spriteX + 25.f, spriteY + 25.f});
 
         sf::Color color;
         switch (type) {
-            case ClassType::SAMURAI: color = sf::Color(160, 90, 60);  break; // brown/red
-            case ClassType::PYSCHIC: color = sf::Color(160, 90, 200); break; // purple
-            case ClassType::ARCHER:  color = sf::Color(90, 160, 90);  break; // green
-            case ClassType::HEALER:  color = sf::Color(220, 200, 130); break; // gold
+            case ClassType::SAMURAI: color = sf::Color(160, 90, 60);  break;
+            case ClassType::PYSCHIC: color = sf::Color(160, 90, 200); break;
+            case ClassType::ARCHER:  color = sf::Color(90, 160, 90);  break;
+            case ClassType::HEALER:  color = sf::Color(220, 200, 130); break;
         }
         placeholder.setFillColor(color);
         window.draw(placeholder);
@@ -831,7 +1024,6 @@ void BattleRenderer::drawCharacterPanel(Character* character, float x, float y, 
         window.draw(flash);
     }
 
-    // Keep labels and meters on a separate card so larger sprites never cover them.
     const float cardX = isPlayer ? 235.f : 385.f;
     const float cardY = isPlayer ? 283.f : 28.f;
     sf::RectangleShape cardShadow({350.f, 94.f});
@@ -872,8 +1064,12 @@ void BattleRenderer::drawCharacterPanel(Character* character, float x, float y, 
         window.draw(mpValue);
     }
 
-    drawHealthBar(cardX + 42.f, cardY + 35.f, character->getHp(), character->getMaxHp());
-    drawManaBar(cardX + 42.f, cardY + 62.f, character->getMana(), character->getMaxMana());
+    const float curHp = static_cast<float>(character->getHp());
+    const float dispHp = isPlayer ? playerDisplayHp : enemyDisplayHp;
+    const float curMp = static_cast<float>(character->getMana());
+    const float dispMp = isPlayer ? playerDisplayMana : enemyDisplayMana;
+    drawHealthBar(cardX + 42.f, cardY + 35.f, curHp, dispHp >= 0.f ? dispHp : curHp, character->getMaxHp());
+    drawManaBar(cardX + 42.f, cardY + 62.f, curMp, dispMp >= 0.f ? dispMp : curMp, character->getMaxMana());
 }
 
 void BattleRenderer::render(const Battle& battle, const std::string& messageText) {
@@ -1024,6 +1220,7 @@ void BattleRenderer::render(const GameController& game, const std::string& messa
 void BattleRenderer::renderBattle(const Battle& battle, const std::string& messageText,
                                   const std::string& statusText, bool skillMenuOpen,
                                   bool presentFrame, bool itemMenuOpen) {
+    const float dt = deltaClock.restart().asSeconds();
     Character* player = battle.getPlayer();
     Character* enemy = battle.getEnemy();
     if (observedPlayer != player || observedEnemy != enemy) {
@@ -1031,28 +1228,67 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
         observedEnemy = enemy;
         lastObservedPlayerHp = player->getHp();
         lastObservedEnemyHp = enemy->getHp();
+        playerDisplayHp = static_cast<float>(player->getHp());
+        enemyDisplayHp = static_cast<float>(enemy->getHp());
+        playerDisplayMana = static_cast<float>(player->getMana());
+        enemyDisplayMana = static_cast<float>(enemy->getMana());
         playerHitAnimating = false;
         enemyHitAnimating = false;
+        playerAttacking = false;
+        enemyAttacking = false;
+        floatingTexts.clear();
+        startBattleBgm();
     } else {
         if (player->getHp() < lastObservedPlayerHp) {
+            const int dmg = lastObservedPlayerHp - player->getHp();
             playerHitClock.restart();
             playerHitAnimating = true;
+            enemyAttackClock.restart();
+            enemyAttacking = true;
             playHitSound();
+            spawnFloatingText("-" + std::to_string(dmg), PLAYER_BOX_X + 45.f, PLAYER_BOX_Y - 12.f, sf::Color(255, 75, 75));
+        } else if (player->getHp() > lastObservedPlayerHp) {
+            const int heal = player->getHp() - lastObservedPlayerHp;
+            spawnFloatingText("+" + std::to_string(heal) + " HP", PLAYER_BOX_X + 45.f, PLAYER_BOX_Y - 12.f, sf::Color(80, 255, 120));
+            playHealSound();
         }
+
         if (enemy->getHp() < lastObservedEnemyHp) {
+            const int dmg = lastObservedEnemyHp - enemy->getHp();
             enemyHitClock.restart();
             enemyHitAnimating = true;
+            playerAttackClock.restart();
+            playerAttacking = true;
             playHitSound();
+            spawnFloatingText("-" + std::to_string(dmg), ENEMY_BOX_X + 45.f, ENEMY_BOX_Y - 12.f, sf::Color(255, 80, 80));
+        } else if (enemy->getHp() > lastObservedEnemyHp) {
+            const int heal = enemy->getHp() - lastObservedEnemyHp;
+            spawnFloatingText("+" + std::to_string(heal) + " HP", ENEMY_BOX_X + 45.f, ENEMY_BOX_Y - 12.f, sf::Color(80, 255, 120));
+            playHealSound();
         }
+
         lastObservedPlayerHp = player->getHp();
         lastObservedEnemyHp = enemy->getHp();
     }
 
+    const float lerpFactor = std::clamp(dt * 8.f, 0.05f, 0.35f);
+    playerDisplayHp += (player->getHp() - playerDisplayHp) * lerpFactor;
+    enemyDisplayHp += (enemy->getHp() - enemyDisplayHp) * lerpFactor;
+    playerDisplayMana += (player->getMana() - playerDisplayMana) * lerpFactor;
+    enemyDisplayMana += (enemy->getMana() - enemyDisplayMana) * lerpFactor;
+
     constexpr float hitAnimationSeconds = 0.24f;
+    constexpr float attackAnimationSeconds = 0.32f;
     const float playerHitTime = playerHitClock.getElapsedTime().asSeconds();
     const float enemyHitTime = enemyHitClock.getElapsedTime().asSeconds();
+    const float playerAttackTime = playerAttackClock.getElapsedTime().asSeconds();
+    const float enemyAttackTime = enemyAttackClock.getElapsedTime().asSeconds();
+
     if (playerHitTime >= hitAnimationSeconds) playerHitAnimating = false;
     if (enemyHitTime >= hitAnimationSeconds) enemyHitAnimating = false;
+    if (playerAttackTime >= attackAnimationSeconds) playerAttacking = false;
+    if (enemyAttackTime >= attackAnimationSeconds) enemyAttacking = false;
+
     const bool playerHitFlash = playerHitAnimating;
     const bool enemyHitFlash = enemyHitAnimating;
     const float playerShake = playerHitFlash
@@ -1060,11 +1296,16 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
     const float enemyShake = enemyHitFlash
         ? std::sin(enemyHitTime * 72.f) * 6.f * (1.f - enemyHitTime / hitAnimationSeconds) : 0.f;
 
+    const float playerAttackProgress = playerAttacking ? (playerAttackTime / attackAnimationSeconds) : 0.f;
+    const float enemyAttackProgress = enemyAttacking ? (enemyAttackTime / attackAnimationSeconds) : 0.f;
+
     window.clear(sf::Color::Black);
     drawBackground();
 
-    drawCharacterPanel(enemy, ENEMY_BOX_X, ENEMY_BOX_Y, false, enemyHitFlash, enemyShake);
-    drawCharacterPanel(player, PLAYER_BOX_X, PLAYER_BOX_Y, true, playerHitFlash, playerShake);
+    drawCharacterPanel(enemy, ENEMY_BOX_X, ENEMY_BOX_Y, false, enemyHitFlash, enemyShake, enemyAttacking, enemyAttackProgress);
+    drawCharacterPanel(player, PLAYER_BOX_X, PLAYER_BOX_Y, true, playerHitFlash, playerShake, playerAttacking, playerAttackProgress);
+
+    updateAndDrawFloatingTexts(dt);
 
     if (fontLoaded && !battle.getTurnOrder().empty()) {
         std::string turnLine = "SPEED ORDER: ";
@@ -1177,18 +1418,20 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
             window.draw(menuHint);
         } else if (itemMenuOpen) {
             const Character* itemTarget = battle.getPlayer();
-            const int effectiveHeal = std::min(30, std::max(0,
-                itemTarget->getMaxHp() - itemTarget->getHp()));
+            const int effectiveHeal = std::min(35, std::max(0, itemTarget->getMaxHp() - itemTarget->getHp()));
+            const int effectiveMana = std::min(25, std::max(0, itemTarget->getMaxMana() - itemTarget->getMana()));
+
             const std::string itemDetails = battle.getPotionsRemaining() > 0
-                ? "POTION  |  +" + std::to_string(effectiveHeal) + " HP  |  HP " +
-                    std::to_string(itemTarget->getHp()) + "/" + std::to_string(itemTarget->getMaxHp()) +
-                    "  |  " + std::to_string(battle.getPotionsRemaining()) + " REMAINING"
-                : "NO POTIONS REMAINING";
-            sf::Text itemChoice(font, itemDetails, 12);
+                ? "BAG (" + std::to_string(battle.getPotionsRemaining()) + " REMAINING):  "
+                  "1: POTION (+" + std::to_string(effectiveHeal) + " HP)  "
+                  "2: ETHER (+" + std::to_string(effectiveMana) + " MP)  "
+                  "3: TONIC (CURE STATUS)"
+                : "NO ITEMS REMAINING";
+            sf::Text itemChoice(font, itemDetails, 11);
             itemChoice.setPosition({40.f, static_cast<float>(layoutSize.y) - 112.f});
             itemChoice.setFillColor(sf::Color(190, 235, 205));
             window.draw(itemChoice);
-            sf::Text itemHint(font, "1: USE POTION    ESC: CANCEL", 13);
+            sf::Text itemHint(font, "1: HEAL    2: MANA    3: PURIFY    ESC: BACK", 13);
             itemHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 25.f});
             itemHint.setFillColor(sf::Color(220, 220, 220));
             window.draw(itemHint);

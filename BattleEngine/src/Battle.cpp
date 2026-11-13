@@ -206,16 +206,36 @@ bool Battle::performPlayerAction(PlayerAction action, int skillId) {
     case PlayerAction::ITEM:
         if (potionsRemaining > 0)
         {
-            const int hpBefore = player->getHp();
-            player->heal(30);
             potionsRemaining--;
-            actionHistory.push({player->getName(), "Potion", player->getName(), 0,
-                                player->getHp() - hpBefore});
-            eventQueue.enqueue({player->getName() + " used a potion"});
+            if (skillId == 1) // Mana Elixir
+            {
+                const int manaBefore = player->getMana();
+                player->regenMana(25);
+                actionHistory.push({player->getName(), "Mana Elixir", player->getName(), 0, 0});
+                eventQueue.enqueue({player->getName() + " used Mana Elixir (+" +
+                                    std::to_string(player->getMana() - manaBefore) + " MP)"});
+            }
+            else if (skillId == 2) // Purifying Tonic
+            {
+                const int hpBefore = player->getHp();
+                player->heal(15);
+                player->clearStatusEffects();
+                actionHistory.push({player->getName(), "Purifying Tonic", player->getName(), 0,
+                                    player->getHp() - hpBefore});
+                eventQueue.enqueue({player->getName() + " used Purifying Tonic (Cured status, +15 HP)"});
+            }
+            else // Health Potion (default / 0 / -1)
+            {
+                const int hpBefore = player->getHp();
+                player->heal(35);
+                actionHistory.push({player->getName(), "Health Potion", player->getName(), 0,
+                                    player->getHp() - hpBefore});
+                eventQueue.enqueue({player->getName() + " used Health Potion (+35 HP)"});
+            }
         }
         else
         {
-            eventQueue.enqueue({"No potions remaining"});
+            eventQueue.enqueue({"No items remaining"});
         }
         break;
     }

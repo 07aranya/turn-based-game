@@ -8,6 +8,7 @@
 #include <memory>
 #include <map>
 #include <string>
+#include <vector>
 #include "Battle.h"
 #include "SkillTree.h"
 
@@ -41,7 +42,16 @@ enum class FrontendChoice {
 
 struct BattleInput {
     BattleInputType type = BattleInputType::NONE;
-    int value = 0; // one-based skill-menu slot for SKILL_SLOT
+    int value = 0; // one-based skill-menu slot for SKILL_SLOT or item index for USE_POTION
+};
+
+struct FloatingText {
+    std::string text;
+    float x = 0.f;
+    float y = 0.f;
+    sf::Color color;
+    float elapsed = 0.f;
+    float duration = 0.9f;
 };
 
 // Pure rendering layer - reads Battle's state and draws it.
@@ -58,12 +68,23 @@ private:
     sf::SoundBuffer hitSoundBuffer;
     sf::SoundBuffer victorySoundBuffer;
     sf::SoundBuffer defeatSoundBuffer;
+    sf::SoundBuffer healSoundBuffer;
+    sf::SoundBuffer skillSoundBuffer;
+    sf::SoundBuffer battleBgmBuffer;
     std::unique_ptr<sf::Sound> hitSound;
     std::unique_ptr<sf::Sound> victorySound;
     std::unique_ptr<sf::Sound> defeatSound;
+    std::unique_ptr<sf::Sound> healSound;
+    std::unique_ptr<sf::Sound> skillSound;
+    std::unique_ptr<sf::Sound> battleBgm;
+
     sf::Clock playerHitClock;
     sf::Clock enemyHitClock;
     sf::Clock messageClock;
+    sf::Clock playerAttackClock;
+    sf::Clock enemyAttackClock;
+    sf::Clock deltaClock;
+
     std::string displayedMessage;
     Character* observedPlayer = nullptr;
     Character* observedEnemy = nullptr;
@@ -72,16 +93,23 @@ private:
     int lastResultSound = 0;
     bool playerHitAnimating = false;
     bool enemyHitAnimating = false;
+    bool playerAttacking = false;
+    bool enemyAttacking = false;
     std::string skillSearchQuery;
 
-    // Sprite textures, keyed by class type. Separate maps for the enemy-facing
-    // ("front") sprite and the player-facing ("back") sprite, since Pokemon-style
-    // battle screens show the player from behind and the enemy from the front.
-    // If a texture fails to load, the corresponding entry is simply absent from
-    // the map, and drawCharacterPanel() falls back to a colored rectangle -
-    // this means dropping in sprite files later requires ZERO code changes.
-    std::map<ClassType, sf::Texture> frontTextures; // enemy view
-    std::map<ClassType, sf::Texture> backTextures;  // player view
+    // Smooth HP / Mana interpolation
+    float playerDisplayHp = -1.f;
+    float enemyDisplayHp = -1.f;
+    float playerDisplayMana = -1.f;
+    float enemyDisplayMana = -1.f;
+
+    // Floating combat numbers
+    std::vector<FloatingText> floatingTexts;
+
+    // Sprite textures, keyed by class type.
+    std::map<ClassType, sf::Texture> frontTextures;  // enemy view
+    std::map<ClassType, sf::Texture> backTextures;   // player view
+    std::map<ClassType, sf::Texture> attackTextures; // attack sprite view
     std::array<sf::Texture, 4> backgroundLayers;
     bool backgroundLayersLoaded = false;
     sf::Texture mainMenuBackground;
@@ -111,13 +139,21 @@ private:
     void initializeSounds();
     void playHitSound();
     void playResultSound(bool playerWon);
+    void playHealSound();
+    void playSkillSound();
     std::string getSpriteFilename(ClassType type, bool backView) const;
+    std::string getAttackSpriteFilename(ClassType type) const;
+
+    void spawnFloatingText(const std::string& text, float x, float y,
+                           sf::Color color, float duration = 0.9f);
+    void updateAndDrawFloatingTexts(float dt);
 
     void drawBackground();
     void drawCharacterPanel(Character* character, float x, float y, bool isPlayer,
-                            bool hitFlash = false, float shakeOffset = 0.f);
-    void drawHealthBar(float x, float y, int currentHp, int maxHp);
-    void drawManaBar(float x, float y, int currentMana, int maxMana);
+                            bool hitFlash = false, float shakeOffset = 0.f,
+                            bool isAttacking = false, float attackProgress = 0.f);
+    void drawHealthBar(float x, float y, float currentHp, float displayHp, int maxHp);
+    void drawManaBar(float x, float y, float currentMana, float displayMana, int maxMana);
     void renderBattle(const Battle& battle, const std::string& messageText,
                       const std::string& statusText, bool skillMenuOpen = false,
                       bool presentFrame = true, bool itemMenuOpen = false);
@@ -142,6 +178,9 @@ public:
                 bool skillMenuOpen = false, bool inventoryOpen = false,
                 bool skillTreeOpen = false, bool showVictory = false,
                 bool showDefeat = false, bool itemMenuOpen = false);
+
+    void startBattleBgm();
+    void stopBattleBgm();
 };
 
 #endif // BATTLE_RENDERER_H
