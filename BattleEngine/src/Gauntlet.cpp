@@ -135,6 +135,17 @@ void Gauntlet::onFightWon()
     // Award skill points (existing logic - adjust to match however you implement getSkillPointsForFight)
     skillPointsAvailable += getSkillPointsForFight(currentFightNumber);
 
+    // Record high score in AVLTree
+    int currentScore = currentFightNumber * 100 + player->getHp() * 2 + player->getAttackPower() * 5;
+    std::string summary = "Floor " + std::to_string(currentFightNumber) + " Victory - " + player->getName() + " (Lvl " + std::to_string(player->getLevel()) + ")";
+    runHistoryTree.insert(currentScore, summary);
+
+    // Advance branching map to next floor
+    std::vector<int> nextRooms = branchingMap.getAvailableNextRooms();
+    if (!nextRooms.empty()) {
+        branchingMap.advanceToRoom(nextRooms[0]);
+    }
+
     currentFightNumber++;
 
     // Loot: Bloom filter avoids repeat drops, knapsack picks the best loadout

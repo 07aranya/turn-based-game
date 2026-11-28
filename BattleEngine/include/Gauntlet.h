@@ -2,14 +2,21 @@
 #define GAUNTLET_H
 
 #include <memory>
+#include <string>
+#include <vector>
 #include "Battle.h"
 #include "LootSystem.h"
+#include "AVLTree.h"
+#include "BranchingMap.h"
 
 class Character;
 class SkillTree;
 
 // Manages the 8-fight run structure: enemy generation/scaling per fight,
 // rematch-on-loss, skill point awards, boss fight on fight 8.
+// Also manages:
+//  - BranchingMap : DAG with BFS reachability and Dijkstra safest pathing
+//  - AVLTree : Self-balancing binary tree storing Hall of Fame high scores
 class Gauntlet {
 private:
     static const int TOTAL_FIGHTS = 8;
@@ -29,8 +36,11 @@ private:
     int currentFightNumber; // 1-8
     int skillPointsAvailable;
 
-    LootSystem loot;                    // Bloom-filtered drops + knapsack loadout
+    LootSystem loot;                    // Bloom-filtered drops + knapsack loadout + DSU synergies
     std::vector<LootItem> lastDrops;    // what the most recent win dropped (for the UI)
+
+    BranchingMap branchingMap;          // Graph map of floors with Dijkstra/BFS
+    AVLTree<int, std::string> runHistoryTree; // AVL Tree storing scores
 
     int getEnemyLevelForFight(int fightNumber) const;   // level scales +1 every 2 rounds
     int getSkillPointsForFight(int fightNumber) const;   // 1 early, 2 later
@@ -60,6 +70,16 @@ public:
     Character* getCurrentEnemy() const { return currentEnemy.get(); }
     const std::vector<LootItem>& getLastDrops() const { return lastDrops; }
     const LootSystem& getLoot() const { return loot; }
+
+    // Branching Map (DAG / Dijkstra)
+    const BranchingMap& getBranchingMap() const { return branchingMap; }
+    BranchingMap& getBranchingMap() { return branchingMap; }
+
+    // AVL Tree (Leaderboard / High Scores)
+    const AVLTree<int, std::string>& getRunHistory() const { return runHistoryTree; }
+    void recordRunScore(int score, const std::string& summary) {
+        runHistoryTree.insert(score, summary);
+    }
 };
 
 #endif // GAUNTLET_H

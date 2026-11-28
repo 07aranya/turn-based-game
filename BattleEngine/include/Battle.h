@@ -7,6 +7,7 @@
 #include "Character.h"
 #include "ActionStack.h"
 #include "BattleEventQueue.h"
+#include "CircularBuffer.h"
 
 class Character;
 
@@ -47,6 +48,9 @@ private:
     // Queue stores generated battle events (FIFO).
     BattleEventQueue eventQueue;
 
+    // Circular Buffer stores player damage across the last 4 turns (Ring Buffer).
+    CircularBuffer<int, 4> playerDamageHistory;
+
 public:
     Battle(Character *player, Character *enemy, int startingPotions = 3);
 
@@ -79,6 +83,13 @@ public:
     std::size_t getActiveTurnIndex() const { return activeTurnIndex; }
     std::vector<ActionRecord> getRecentActions() const { return actionHistory.newestFirst(); }
     std::vector<std::string> getSkillsUnlockedThisFight() const;
+
+    // Circular Buffer (Combat Momentum / Rolling DPS)
+    float getRollingAverageDps() const { return playerDamageHistory.average(); }
+    bool isMomentumSurgeActive() const {
+        return playerDamageHistory.size() >= 2 && playerDamageHistory.average() >= 18.f;
+    }
+    const CircularBuffer<int, 4>& getDamageHistory() const { return playerDamageHistory; }
 
 private:
     void buildTurnOrder();

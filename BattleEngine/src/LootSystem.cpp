@@ -2,18 +2,20 @@
 #include "Knapsack.h"
 #include "Character.h"
 #include "Equipment.h"
+#include "DSU.h"
 #include <algorithm>
 #include <cstdlib>
 #include <ostream>
 #include <utility>
 
-LootItem::LootItem(int itemId, std::string itemName, int itemWeight, int attack, int defense)
+LootItem::LootItem(int itemId, std::string itemName, int itemWeight, int attack, int defense, int elementSet)
     : id(itemId), name(std::move(itemName)), weight(itemWeight),
-      attackBonus(attack), defenseBonus(defense) {}
+      attackBonus(attack), defenseBonus(defense), elementSetId(elementSet) {}
 
 LootItem::LootItem(const LootItem& other)
     : id(other.id), name(other.name), weight(other.weight),
-      attackBonus(other.attackBonus), defenseBonus(other.defenseBonus) {}
+      attackBonus(other.attackBonus), defenseBonus(other.defenseBonus),
+      elementSetId(other.elementSetId) {}
 
 std::ostream& operator<<(std::ostream& output, const LootItem& item) {
     return output << item.name << " (weight " << item.weight
@@ -22,20 +24,20 @@ std::ostream& operator<<(std::ostream& output, const LootItem& item) {
 }
 
 LootSystem::LootSystem() : seenLoot(256, 3) {
-    //            id  name              weight atk def
+    //            id  name              weight atk def elementSetId
     catalog = {
-        { 1, "Rusty Dagger",       2,  2, 0 },
-        { 2, "Iron Sword",         5,  5, 0 },
-        { 3, "Steel Katana",       7,  8, 0 },
-        { 4, "Wooden Buckler",     3,  0, 3 },
-        { 5, "Iron Shield",        6,  0, 6 },
-        { 6, "Tower Shield",       9,  0, 9 },
-        { 7, "Leather Vest",       3,  0, 2 },
-        { 8, "Chain Mail",         7,  1, 6 },
-        { 9, "Warrior's Gauntlet", 4,  3, 2 },
-        {10, "Hero's Amulet",      2,  2, 2 },
-        {11, "Berserker Axe",      8,  9, -1 },
-        {12, "Spiked Bracers",     4,  2, 3 },
+        { 1, "Rusty Dagger",       2,  2, 0, 4 }, // Earth
+        { 2, "Iron Sword",         5,  5, 0, 1 }, // Iron
+        { 3, "Steel Katana",       7,  8, 0, 1 }, // Iron
+        { 4, "Wooden Buckler",     3,  0, 3, 4 }, // Earth
+        { 5, "Iron Shield",        6,  0, 6, 1 }, // Iron
+        { 6, "Tower Shield",       9,  0, 9, 1 }, // Iron
+        { 7, "Leather Vest",       3,  0, 2, 4 }, // Earth
+        { 8, "Chain Mail",         7,  1, 6, 1 }, // Iron
+        { 9, "Warrior's Gauntlet", 4,  3, 2, 2 }, // Flame
+        {10, "Hero's Amulet",      2,  2, 2, 3 }, // Astral
+        {11, "Berserker Axe",      8,  9, -1, 2 }, // Flame
+        {12, "Spiked Bracers",     4,  2, 3, 2 }, // Flame
     };
 }
 
@@ -80,10 +82,41 @@ std::vector<LootItem> LootSystem::computeBestLoadout(int capacity) const {
     return best;
 }
 
+int LootSystem::computeSetSynergyBonus(const std::vector<LootItem>& loadout) const {
+    if (loadout.size() < 2) return 0;
+
+    DSU dsu(static_cast<int>(loadout.size()));
+    for (size_t i = 0; i < loadout.size(); ++i) {
+        for (size_t j = i + 1; j < loadout.size(); ++j) {
+            if (loadout[i].elementSetId > 0 && loadout[i].elementSetId == loadout[j].elementSetId) {
+                dsu.unite(static_cast<int>(i), static_cast<int>(j));
+            }
+        }
+    }
+
+    int maxComponent = 0;
+    for (size_t i = 0; i < loadout.size(); ++i) {
+        if (loadout[i].elementSetId > 0) {
+            maxComponent = std::max(maxComponent, dsu.getSetSize(static_cast<int>(i)));
+        }
+    }
+
+    if (maxComponent >= 3) return 8; // 3+ pieces of same set: +8 ATK & DEF
+    if (maxComponent >= 2) return 3; // 2 pieces of same set: +3 ATK & DEF
+    return 0;
+}
+
 void LootSystem::equipBestLoadout(Character& player, int capacity) {
     player.clearEquipment(); // un-equip previous loadout (reverses its stat bonuses)
-    for (const LootItem& it : computeBestLoadout(capacity)) {
+    auto loadout = computeBestLoadout(capacity);
+    for (const LootItem& it : loadout) {
         player.equipItem(std::make_unique<Gear>(it.name, it.attackBonus, it.defenseBonus));
+    }
+
+    // Apply DSU elemental set synergy bonus
+    int synergy = computeSetSynergyBonus(loadout);
+    if (synergy > 0) {
+        player.equipItem(std::make_unique<Gear>("Set Synergy Bonus (DSU)", synergy, synergy));
     }
 }
 

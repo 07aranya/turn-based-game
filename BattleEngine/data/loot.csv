@@ -1,0 +1,13 @@
+id,name,weight,attackBonus,defenseBonus,elementSetId
+1,Iron Sword,5,10,0,1
+2,Steel Katana,7,14,0,1
+3,Berserker Axe,8,18,0,2
+4,Rusty Dagger,2,4,0,4
+5,Wooden Buckler,3,0,5,4
+6,Iron Shield,6,0,10,1
+7,Tower Shield,9,0,16,1
+8,Leather Vest,3,0,4,4
+9,Chain Mail,7,0,12,1
+10,Spiked Bracers,4,3,4,2
+11,Warrior's Gauntlet,4,5,2,2
+12,Hero's Amulet,2,6,6,3

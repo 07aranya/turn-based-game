@@ -1,0 +1,9 @@
+fightNumber,name,className,hp,attack,defense,speed
+1,Forest Stalker,Archer,95,14,8,14
+2,Rogue Ronin,Samurai,110,16,11,8
+3,Corrupted Mystic,Psychic,85,20,7,10
+4,Shadowblade Ren [MINI-BOSS],Samurai,140,20,13,10
+5,Highland Hunter,Archer,105,18,9,15
+6,Mindflayer Acolyte,Psychic,95,24,8,11
+7,Ironclad Vanguard,Samurai,130,22,15,8
+8,Astral Archon Vael [FINAL BOSS],Psychic,185,32,14,13

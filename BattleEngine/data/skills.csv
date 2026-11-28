@@ -1,0 +1,17 @@
+className,skillId,skillName,pointCost,manaCost,prerequisites
+Samurai,0,Power Strike,0,8,
+Samurai,1,Iron Will,1,10,0
+Samurai,2,Berserk,1,12,0
+Samurai,3,Execute,2,15,1;2
+Psychic,0,Psychic Bolt,0,10,
+Psychic,1,Mind Shatter,1,14,0
+Psychic,2,Mana Surge,1,0,0
+Psychic,3,Psychic Storm,2,25,1;2
+Archer,0,Piercing Shot,0,8,
+Archer,1,Multi-Shot,1,12,0
+Archer,2,Eagle Eye,1,0,0
+Archer,3,Death Mark,2,18,1;2
+Healer,0,Heal,0,10,
+Healer,1,Smite,1,6,0
+Healer,2,Regen Aura,1,15,0
+Healer,3,Full Restore,2,30,1;2

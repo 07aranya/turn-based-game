@@ -92,9 +92,11 @@ public:
     int getSpeed() const { return speed; }
     int getAttackPower() const { return attackPower + temporaryAttackBonus; }
     int getDefense() const { return defense + temporaryDefenseBonus; }
+    bool getIsDefending() const { return isDefending; }
 
     // Setters used mainly by enemy scaling system
     void setLevel(int lvl) { level = lvl; }
+    void setHp(int newHp) { hp = (newHp < 0) ? 0 : (newHp > maxHp ? maxHp : newHp); }
     void scaleStats(int newMaxHp, int newAttack, int newDefense);
 
     // Player-only: incremental growth applied automatically on each gauntlet win

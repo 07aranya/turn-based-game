@@ -82,6 +82,7 @@ void Battle::finishActiveTurn() {
 void Battle::startBattle()
 {
     queuedPlayerAction = false;
+    playerDamageHistory.clear();
     player->resetForNewBattle();
     enemy->resetForNewBattle();
     buildTurnOrder();
@@ -179,8 +180,16 @@ bool Battle::performPlayerAction(PlayerAction action, int skillId) {
         {
         const int hpBefore = enemy->getHp();
         player->basicAttack(*enemy);
-        actionHistory.push({player->getName(), "Basic Attack", enemy->getName(), hpBefore - enemy->getHp(), 0});
+        const int dealt = hpBefore - enemy->getHp();
+        if (dealt > 0) playerDamageHistory.push(dealt);
+        actionHistory.push({player->getName(), "Basic Attack", enemy->getName(), dealt, 0});
         eventQueue.enqueue({player->getName() + " used Basic Attack on " + enemy->getName()});
+        if (isMomentumSurgeActive()) {
+            player->regenMana(2);
+            eventQueue.enqueue({"[MOMENTUM SURGE] Rolling DPS (" +
+                                std::to_string(static_cast<int>(playerDamageHistory.average())) +
+                                ") granted +2 Mana!"});
+        }
         break;
         }
 
@@ -195,11 +204,19 @@ bool Battle::performPlayerAction(PlayerAction action, int skillId) {
         const int hpBefore = enemy->getHp();
         const int playerHpBefore = player->getHp();
         player->useSkill(skillId, *enemy);
+        const int dealt = hpBefore - enemy->getHp();
+        if (dealt > 0) playerDamageHistory.push(dealt);
         actionHistory.push({player->getName(), "Skill " + std::to_string(skillId),
-                            enemy->getName(), hpBefore - enemy->getHp(),
+                            enemy->getName(), dealt,
                             player->getHp() - playerHpBefore});
         eventQueue.enqueue({player->getName() + " used skill " +
                             std::to_string(skillId) + " on " + enemy->getName()});
+        if (isMomentumSurgeActive()) {
+            player->regenMana(2);
+            eventQueue.enqueue({"[MOMENTUM SURGE] Rolling DPS (" +
+                                std::to_string(static_cast<int>(playerDamageHistory.average())) +
+                                ") granted +2 Mana!"});
+        }
         break;
         }
 

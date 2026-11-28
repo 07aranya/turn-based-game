@@ -12,6 +12,7 @@ bin/
 
 # Temporary / local save data
 savedgame.txt
+savedgame.bin
 *.log
 
 # Archives & temporary backups

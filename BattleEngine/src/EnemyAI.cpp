@@ -1,7 +1,18 @@
 #include "EnemyAI.h"
 #include "Character.h"
+#include "BossFSM.h"
+#include "KMP.h"
 
 int EnemyAI::chooseSkill(const Character& enemy, const Character& player) {
+    // If the enemy is a Mini-Boss or Final Boss, use the hierarchical Finite State Machine (FSM).
+    // KMP pattern matching verifies whether "BOSS" appears in the combatant's title.
+    if (KMP::contains(enemy.getName(), "BOSS")) {
+        static BossFSM bossFsm;
+        bossFsm.updateState(enemy, player);
+        int bossChoice = bossFsm.decideAction(enemy, player);
+        if (bossChoice >= 0) return bossChoice;
+    }
+
     const int mana = enemy.getMana();
     const int missingHp = enemy.getMaxHp() - enemy.getHp();
     const bool playerBelowQuarter = player.getHp() < player.getMaxHp() / 4;

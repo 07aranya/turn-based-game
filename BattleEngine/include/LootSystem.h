@@ -16,9 +16,10 @@ struct LootItem {
     int weight = 0;        // carry cost
     int attackBonus = 0;
     int defenseBonus = 0;
+    int elementSetId = 0;  // 1 = Iron, 2 = Flame, 3 = Astral, 4 = Earth (DSU Synergy Set)
 
     LootItem() = default;
-    LootItem(int itemId, std::string itemName, int itemWeight, int attack, int defense);
+    LootItem(int itemId, std::string itemName, int itemWeight, int attack, int defense, int elementSet = 0);
     LootItem(const LootItem& other);
 
     int value() const { return attackBonus * 3 + defenseBonus * 2; } // knapsack "profit"
@@ -27,9 +28,10 @@ struct LootItem {
 // Stream formatting keeps item descriptions consistent in logs and summaries.
 std::ostream& operator<<(std::ostream& output, const LootItem& item);
 
-// Ties together two DSA pieces:
+// Ties together DSA pieces:
 //  - Bloom filter : remembers which loot the player has already found, so drops stay fresh
 //  - 0/1 Knapsack : picks the best gear combo that fits the player's carry capacity
+//  - DSU (Union-Find) : computes elemental set synergies for equipped items
 class LootSystem {
 private:
     std::vector<LootItem> catalog;    // every item that can drop
@@ -48,6 +50,9 @@ public:
 
     // Knapsack over the inventory; returns the items that make the best loadout.
     std::vector<LootItem> computeBestLoadout(int capacity) const;
+
+    // Disjoint Set Union (DSU) calculates set synergy bonus for items of the same element
+    int computeSetSynergyBonus(const std::vector<LootItem>& loadout) const;
 
     // Strip old gear from the character and equip the knapsack-optimal loadout.
     void equipBestLoadout(Character& player, int capacity);

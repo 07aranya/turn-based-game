@@ -4,6 +4,7 @@
 #include "Healer.h"
 #include "Psychic.h"
 #include "Samurai.h"
+#include "Huffman.h"
 
 #include <chrono>
 #include <cstdio>
@@ -30,10 +31,7 @@ struct SaveData {
     std::vector<LootItem> inventory;
 };
 
-bool readSave(SaveData& save, const std::string& path) {
-    std::ifstream file(path);
-    if (!file) return false;
-
+bool parseSaveStream(std::istream& file, SaveData& save) {
     SaveData loaded;
     int version = 0;
     int skillCount = 0;
@@ -62,9 +60,24 @@ bool readSave(SaveData& save, const std::string& path) {
 
     std::string unexpectedData;
     if (file >> unexpectedData) return false;
-    if (!file.eof()) return false;
     save = std::move(loaded);
     return true;
+}
+
+bool readSave(SaveData& save, const std::string& path) {
+    // 1. Try loading compressed binary save using Huffman coding
+    std::string decompressed;
+    if (Huffman::loadFromFile("savedgame.bin", decompressed)) {
+        std::istringstream iss(decompressed);
+        if (parseSaveStream(iss, save)) {
+            return true;
+        }
+    }
+
+    // 2. Fallback to uncompressed text file
+    std::ifstream file(path);
+    if (!file) return false;
+    return parseSaveStream(file, save);
 }
 
 bool readSave(SaveData& save) { return readSave(save, SAVE_FILE); }
@@ -72,26 +85,39 @@ bool readSave(SaveData& save) { return readSave(save, SAVE_FILE); }
 bool writeSave(const GameController& game, const std::string& path) {
     const Gauntlet& gauntlet = game.getGauntlet();
     if (gauntlet.isRunComplete()) {
-        return std::remove(path.c_str()) == 0;
+        std::remove(path.c_str());
+        std::remove("savedgame.bin");
+        return true;
     }
     const Character* player = gauntlet.getPlayer();
     if (!player) return false;
 
-    std::ofstream file(path, std::ios::trunc);
-    if (!file) return false;
+    std::ostringstream oss;
     std::vector<int> unlocked;
     for (const SkillNode* node : player->getSkillTree().getAllNodes())
         if (node->unlocked) unlocked.push_back(node->skillId);
     const std::vector<LootItem>& inventory = gauntlet.getLoot().getInventory();
-    file << 2 << ' ' << static_cast<int>(player->getClassType()) << ' '
-         << gauntlet.getCurrentFightNumber() << ' ' << gauntlet.getSkillPointsAvailable() << ' '
-         << unlocked.size();
-    for (int skillId : unlocked) file << ' ' << skillId;
-    file << ' ' << inventory.size() << '\n';
+    oss << 2 << ' ' << static_cast<int>(player->getClassType()) << ' '
+        << gauntlet.getCurrentFightNumber() << ' ' << gauntlet.getSkillPointsAvailable() << ' '
+        << unlocked.size();
+    for (int skillId : unlocked) oss << ' ' << skillId;
+    oss << ' ' << inventory.size() << '\n';
     for (const LootItem& item : inventory)
-        file << item.id << ' ' << item.weight << ' ' << item.attackBonus << ' '
-             << item.defenseBonus << ' ' << std::quoted(item.name) << '\n';
-    return file.good();
+        oss << item.id << ' ' << item.weight << ' ' << item.attackBonus << ' '
+            << item.defenseBonus << ' ' << std::quoted(item.name) << '\n';
+
+    const std::string saveText = oss.str();
+
+    // 1. Write uncompressed text save
+    std::ofstream file(path, std::ios::trunc);
+    if (!file) return false;
+    file << saveText;
+    bool txtOk = file.good();
+
+    // 2. Write compressed binary save using Huffman Coding
+    Huffman::saveToFile("savedgame.bin", saveText);
+
+    return txtOk;
 }
 
 bool writeSave(const GameController& game) { return writeSave(game, SAVE_FILE); }
