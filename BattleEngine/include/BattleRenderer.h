@@ -182,11 +182,12 @@ private:
     void updateAndDrawFloatingTexts(float dt);
 
     void drawBackground();
+    void drawBattlePedestal(float cx, float cy, float rx, float ry, bool isPlayer, bool isActive);
     void drawCharacterPanel(Character* character, float x, float y, bool isPlayer,
                             bool hitFlash = false, float shakeOffset = 0.f,
                             bool isAttacking = false, float attackProgress = 0.f,
                             float idleBob = 0.f, bool dissolving = false,
-                            float dissolveProgress = 0.f);
+                            float dissolveProgress = 0.f, bool isActive = false);
     void drawHealthBar(float x, float y, float currentHp, float displayHp, int maxHp);
     void drawManaBar(float x, float y, float currentMana, float displayMana, int maxMana);
     void drawBossHealthBar(Character* boss, float displayHp, const std::string& phaseName);
