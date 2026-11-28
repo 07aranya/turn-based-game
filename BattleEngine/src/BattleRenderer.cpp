@@ -821,12 +821,12 @@ void BattleRenderer::drawHealthBar(float x, float y, float currentHp, float disp
     // 5. Centered text overlay
     if (fontLoaded) {
         std::string hpStr = std::to_string(static_cast<int>(std::round(currentHp))) + "/" + std::to_string(maxHp);
-        sf::Text hpText(font, hpStr, 9);
+        sf::Text hpText(font, hpStr, 8);
         const float textW = hpText.getLocalBounds().size.x;
         hpText.setPosition({x + (BAR_WIDTH - textW) * 0.5f, y + 2.f});
         hpText.setFillColor(sf::Color(255, 255, 255, 240));
-        hpText.setOutlineColor(sf::Color(0, 0, 0, 220));
-        hpText.setOutlineThickness(1.2f);
+        hpText.setOutlineColor(sf::Color(0, 0, 0, 180));
+        hpText.setOutlineThickness(0.8f);
         window.draw(hpText);
     }
 }
@@ -891,8 +891,8 @@ void BattleRenderer::drawManaBar(float x, float y, float currentMana, float disp
         const float textW = mpText.getLocalBounds().size.x;
         mpText.setPosition({x + (BAR_WIDTH - textW) * 0.5f, y + 1.f});
         mpText.setFillColor(sf::Color(240, 248, 255, 235));
-        mpText.setOutlineColor(sf::Color(0, 0, 0, 210));
-        mpText.setOutlineThickness(1.0f);
+        mpText.setOutlineColor(sf::Color(0, 0, 0, 180));
+        mpText.setOutlineThickness(0.8f);
         window.draw(mpText);
     }
 }
@@ -1627,14 +1627,46 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
             displayedMessage = messageText;
             messageClock.restart();
         }
-        constexpr float messageCharactersPerSecond = 20.f;
+        constexpr float messageCharactersPerSecond = 36.f;
         const std::size_t visibleCharacters = std::min(
             messageText.size(), static_cast<std::size_t>(
                 messageClock.getElapsedTime().asSeconds() * messageCharactersPerSecond));
-        sf::Text message(font, messageText.substr(0, visibleCharacters), 22);
-        message.setPosition({40.f, static_cast<float>(layoutSize.y) - 140.f});
-        message.setFillColor(sf::Color::White);
-        window.draw(message);
+
+        // Word-wrap messageText so it never overflows the bottom box width
+        std::vector<std::string> wrappedLines;
+        std::istringstream words(messageText);
+        std::string word;
+        std::string curLine;
+        constexpr float maxLineWidth = 710.f;
+        while (words >> word) {
+            const std::string candidate = curLine.empty() ? word : curLine + " " + word;
+            sf::Text measured(font, candidate, 14);
+            if (!curLine.empty() && measured.getLocalBounds().size.x > maxLineWidth) {
+                wrappedLines.push_back(curLine);
+                curLine = word;
+            } else {
+                curLine = candidate;
+            }
+        }
+        if (!curLine.empty()) wrappedLines.push_back(curLine);
+
+        // Distribute visibleCharacters across the wrapped lines for typewriter effect
+        std::size_t charsRemaining = visibleCharacters;
+        float lineY = static_cast<float>(layoutSize.y) - 145.f;
+        const std::size_t maxLinesToDraw = (skillMenuOpen || itemMenuOpen) ? 1 : 3;
+        for (std::size_t li = 0; li < wrappedLines.size() && li < maxLinesToDraw; ++li) {
+            if (charsRemaining == 0) break;
+            const std::string& lineStr = wrappedLines[li];
+            const std::size_t charsForThisLine = std::min(charsRemaining, lineStr.size());
+            sf::Text msgText(font, lineStr.substr(0, charsForThisLine), 14);
+            msgText.setPosition({40.f, lineY});
+            msgText.setFillColor(sf::Color::White);
+            msgText.setOutlineColor(sf::Color(0, 0, 0, 220));
+            msgText.setOutlineThickness(1.2f);
+            window.draw(msgText);
+            charsRemaining -= charsForThisLine;
+            lineY += 24.f;
+        }
 
         if (skillMenuOpen) {
             std::string skillLines;
@@ -1681,14 +1713,14 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
             itemHint.setFillColor(sf::Color(220, 220, 220));
             window.draw(itemHint);
         } else {
-            sf::Text menuHint(font, "1: Attack   2: Skill   3: Item   4: Defend   5: Inventory   6: Skill Tree", 14);
-            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 60.f});
-            menuHint.setFillColor(sf::Color(180, 180, 180));
+            sf::Text menuHint(font, "1: Attack   2: Skill   3: Item   4: Defend   5: Inventory   6: Skill Tree", 11);
+            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 50.f});
+            menuHint.setFillColor(sf::Color(190, 190, 190));
             window.draw(menuHint);
         }
         sf::Text fullScreenHint(font, "F11: FULLSCREEN", 9);
-        fullScreenHint.setPosition({static_cast<float>(layoutSize.x) - 155.f, 20.f});
-        fullScreenHint.setFillColor(sf::Color(205, 205, 215));
+        fullScreenHint.setPosition({static_cast<float>(layoutSize.x) - 170.f, static_cast<float>(layoutSize.y) - 28.f});
+        fullScreenHint.setFillColor(sf::Color(190, 190, 205));
         window.draw(fullScreenHint);
     }
 
