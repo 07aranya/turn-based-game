@@ -93,6 +93,7 @@ public:
     int getAttackPower() const { return attackPower + temporaryAttackBonus; }
     int getDefense() const { return defense + temporaryDefenseBonus; }
     bool getIsDefending() const { return isDefending; }
+    const std::vector<std::unique_ptr<StatusEffect>>& getActiveEffects() const { return activeEffects; }
 
     // Setters used mainly by enemy scaling system
     void setLevel(int lvl) { level = lvl; }

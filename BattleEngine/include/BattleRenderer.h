@@ -13,6 +13,7 @@
 #include "SkillTree.h"
 #include "AVLTree.h"
 #include "BranchingMap.h"
+#include "ParticleSystem.h"
 
 class GameController;
 struct FightSummary;
@@ -86,6 +87,7 @@ private:
     sf::Clock playerAttackClock;
     sf::Clock enemyAttackClock;
     sf::Clock deltaClock;
+    sf::Clock globalClock;  // for idle bobbing & continuous effects
 
     std::string displayedMessage;
     Character* observedPlayer = nullptr;
@@ -107,6 +109,33 @@ private:
 
     // Floating combat numbers
     std::vector<FloatingText> floatingTexts;
+
+    // ═══════════════════════════════════════════════════════════════════
+    //  VISUAL OVERHAUL - Particle & VFX systems
+    // ═══════════════════════════════════════════════════════════════════
+    ParticleSystem combatParticles;    // spell VFX, hit sparks, auras
+    ParticleSystem ambientParticles;   // environment atmosphere
+    int currentFloor = 1;             // drives arena theme & ambient particles
+
+    // Screen shake (trauma-based)
+    float screenTrauma = 0.f;          // 0-1, decays over time
+
+    // Boss detection cached per battle
+    bool currentEnemyIsBoss = false;
+    bool currentEnemyIsMiniBoss = false;
+
+    // Momentum Surge detection
+    bool lastMomentumState = false;
+
+    // Player death dissolve
+    bool playerDissolving = false;
+    bool enemyDissolving = false;
+    float playerDissolveTimer = 0.f;
+    float enemyDissolveTimer = 0.f;
+    static constexpr float DISSOLVE_DURATION = 1.2f;
+
+    // Vignette
+    float vignetteAlpha = 0.f;
 
     // Sprite textures, keyed by class type.
     std::map<ClassType, sf::Texture> frontTextures;  // enemy view
@@ -155,9 +184,21 @@ private:
     void drawBackground();
     void drawCharacterPanel(Character* character, float x, float y, bool isPlayer,
                             bool hitFlash = false, float shakeOffset = 0.f,
-                            bool isAttacking = false, float attackProgress = 0.f);
+                            bool isAttacking = false, float attackProgress = 0.f,
+                            float idleBob = 0.f, bool dissolving = false,
+                            float dissolveProgress = 0.f);
     void drawHealthBar(float x, float y, float currentHp, float displayHp, int maxHp);
     void drawManaBar(float x, float y, float currentMana, float displayMana, int maxMana);
+    void drawBossHealthBar(Character* boss, float displayHp, const std::string& phaseName);
+    void drawStatusBadges(Character* character, float x, float y, bool isPlayer);
+    void drawLowHpVignette();
+    void drawAmbientParticles(float dt);
+    void emitSpellVFX(ClassType attackerClass, bool isPlayer, int damage);
+    void emitHealVFX(bool isPlayer, int amount);
+    void emitHitSparks(float x, float y, int damage);
+    void emitMomentumAura(float dt);
+    void emitBossAura(float x, float y, float dt);
+    void emitDissolveParticles(float x, float y);
     void renderBattle(const Battle& battle, const std::string& messageText,
                       const std::string& statusText, bool skillMenuOpen = false,
                       bool presentFrame = true, bool itemMenuOpen = false);
@@ -183,6 +224,7 @@ public:
                 bool skillTreeOpen = false, bool showVictory = false,
                 bool showDefeat = false, bool itemMenuOpen = false);
 
+    void setCurrentFloor(int floor) { currentFloor = std::clamp(floor, 1, 8); }
     void startBattleBgm();
     void stopBattleBgm();
 };

@@ -164,3 +164,4 @@ Expected output:
 5. **Boss Combat (FSM & KMP):** On fight 4 (Mini-boss) and fight 8 (Boss), show how `BossFSM` transitions phases dynamically as boss HP drops below thresholds, and how `KMP` detects boss titles.
 6. **Save Compression (Huffman):** Show `savedgame.bin` in binary hex viewer; explain prefix trees and character frequency compression.
 7. **Branching Map (Graph BFS & Dijkstra):** Show the 8-floor route, explain DAG adjacency list representation, BFS reachable nodes, and Dijkstra lowest-risk path planning to the final boss.
+8. **Visual VFX & Particle System:** Point out class-specific combat particle emissions (Samurai crescent slashes, Psychic gravity vortices, Archer streaking projectile splinters, Healer radiant light fountains), trauma-based screen shake, Momentum Surge electrical auras, boss scaling & grand top health bar with phase notches, and floor-based ambient atmosphere particles.

@@ -1,5 +1,6 @@
 #include "BattleRenderer.h"
 #include "GameController.h"
+#include "StatusEffect.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -216,7 +217,7 @@ std::string BattleRenderer::getSpriteFilename(ClassType type, bool backView) con
     std::string className;
     switch (type) {
         case ClassType::SAMURAI: className = "samurai"; break;
-        case ClassType::PYSCHIC: className = "psychic"; break; // matches the ClassType enum's existing typo intentionally
+        case ClassType::PYSCHIC: className = "psychic"; break;
         case ClassType::ARCHER:  className = "archer";  break;
         case ClassType::HEALER:  className = "healer";  break;
     }
@@ -386,6 +387,1823 @@ void BattleRenderer::drawClassPortrait(ClassType type, float x, float y, float s
     sprite.setPosition({x, y});
     window.draw(sprite);
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  VISUAL OVERHAUL - Spells, Sparks, Auras & Dissolves
+// ═══════════════════════════════════════════════════════════════════════════
+
+void BattleRenderer::emitHitSparks(float x, float y, int damage) {
+    EmitterConfig cfg;
+    cfg.origin = {x, y};
+    cfg.shape = EmitterShape::POINT;
+    cfg.count = std::clamp(damage / 2 + 8, 10, 36);
+    cfg.speedMin = 60.f;
+    cfg.speedMax = 220.f;
+    cfg.angleMin = 0.f;
+    cfg.angleMax = 360.f;
+    cfg.lifetimeMin = 0.2f;
+    cfg.lifetimeMax = 0.55f;
+    cfg.sizeStartMin = 3.f;
+    cfg.sizeStartMax = 6.f;
+    cfg.sizeEnd = 0.5f;
+    cfg.colorStart = sf::Color(255, 240, 150, 255);
+    cfg.colorEnd = sf::Color(255, 70, 20, 0);
+    cfg.gravityMin = 180.f;
+    cfg.gravityMax = 350.f;
+    cfg.dragMin = 1.2f;
+    cfg.dragMax = 2.4f;
+    cfg.additive = true;
+    combatParticles.emit(cfg);
+}
+
+void BattleRenderer::emitSpellVFX(ClassType attackerClass, bool isPlayer, int damage) {
+    const float targetX = isPlayer ? (ENEMY_BOX_X + 75.f) : (PLAYER_BOX_X + 75.f);
+    const float targetY = isPlayer ? (ENEMY_BOX_Y + 75.f) : (PLAYER_BOX_Y + 75.f);
+    const float sourceX = isPlayer ? (PLAYER_BOX_X + 75.f) : (ENEMY_BOX_X + 75.f);
+    const float sourceY = isPlayer ? (PLAYER_BOX_Y + 75.f) : (ENEMY_BOX_Y + 75.f);
+
+    switch (attackerClass) {
+        case ClassType::SAMURAI: {
+            // White-blue crescent slash arc trail cutting across target
+            EmitterConfig slash;
+            slash.origin = {targetX - 45.f, targetY - 45.f};
+            slash.shape = EmitterShape::LINE;
+            slash.lineEnd = {targetX + 45.f, targetY + 45.f};
+            slash.count = 28;
+            slash.speedMin = 40.f;
+            slash.speedMax = 120.f;
+            slash.angleMin = 210.f;
+            slash.angleMax = 250.f;
+            slash.lifetimeMin = 0.25f;
+            slash.lifetimeMax = 0.5f;
+            slash.sizeStartMin = 4.f;
+            slash.sizeStartMax = 7.f;
+            slash.sizeEnd = 0.8f;
+            slash.colorStart = sf::Color(180, 230, 255, 255);
+            slash.colorEnd = sf::Color(70, 140, 255, 0);
+            slash.additive = true;
+            combatParticles.emit(slash);
+
+            // Perpendicular counter-slash
+            EmitterConfig slash2 = slash;
+            slash2.origin = {targetX + 45.f, targetY - 45.f};
+            slash2.lineEnd = {targetX - 45.f, targetY + 45.f};
+            slash2.angleMin = 120.f;
+            slash2.angleMax = 160.f;
+            slash2.colorStart = sf::Color(255, 255, 255, 255);
+            slash2.colorEnd = sf::Color(120, 200, 255, 0);
+            combatParticles.emit(slash2);
+            break;
+        }
+
+        case ClassType::PYSCHIC: {
+            // Swirling purple gravity vortex and shockwave ring
+            EmitterConfig shockwave;
+            shockwave.origin = {targetX, targetY};
+            shockwave.shape = EmitterShape::CIRCLE;
+            shockwave.radius = 12.f;
+            shockwave.count = 32;
+            shockwave.speedMin = 80.f;
+            shockwave.speedMax = 200.f;
+            shockwave.angleMin = 0.f;
+            shockwave.angleMax = 360.f;
+            shockwave.lifetimeMin = 0.35f;
+            shockwave.lifetimeMax = 0.65f;
+            shockwave.sizeStartMin = 5.f;
+            shockwave.sizeStartMax = 9.f;
+            shockwave.sizeEnd = 1.f;
+            shockwave.colorStart = sf::Color(230, 130, 255, 255);
+            shockwave.colorEnd = sf::Color(110, 30, 220, 0);
+            shockwave.dragMin = 1.0f;
+            shockwave.dragMax = 1.8f;
+            shockwave.rotSpeedMin = -8.f;
+            shockwave.rotSpeedMax = 8.f;
+            shockwave.additive = true;
+            combatParticles.emit(shockwave);
+
+            // Secondary inward implosion motes
+            EmitterConfig vortex = shockwave;
+            vortex.radius = 65.f;
+            vortex.count = 20;
+            vortex.speedMin = -90.f;
+            vortex.speedMax = -40.f;
+            vortex.colorStart = sf::Color(255, 200, 255, 255);
+            vortex.colorEnd = sf::Color(170, 70, 240, 0);
+            combatParticles.emit(vortex);
+            break;
+        }
+
+        case ClassType::ARCHER: {
+            // Streaking arrow projectile line from source to target
+            EmitterConfig arrowTrail;
+            arrowTrail.origin = {sourceX, sourceY};
+            arrowTrail.shape = EmitterShape::LINE;
+            arrowTrail.lineEnd = {targetX, targetY};
+            arrowTrail.count = 30;
+            arrowTrail.speedMin = 15.f;
+            arrowTrail.speedMax = 50.f;
+            arrowTrail.angleMin = 0.f;
+            arrowTrail.angleMax = 360.f;
+            arrowTrail.lifetimeMin = 0.2f;
+            arrowTrail.lifetimeMax = 0.45f;
+            arrowTrail.sizeStartMin = 3.f;
+            arrowTrail.sizeStartMax = 5.5f;
+            arrowTrail.sizeEnd = 0.4f;
+            arrowTrail.colorStart = sf::Color(140, 255, 160, 255);
+            arrowTrail.colorEnd = sf::Color(30, 160, 60, 0);
+            arrowTrail.additive = true;
+            combatParticles.emit(arrowTrail);
+
+            // Impact splinter burst
+            EmitterConfig splinter;
+            splinter.origin = {targetX, targetY};
+            splinter.shape = EmitterShape::POINT;
+            splinter.count = 18;
+            splinter.speedMin = 70.f;
+            splinter.speedMax = 180.f;
+            splinter.angleMin = isPlayer ? 140.f : 320.f;
+            splinter.angleMax = isPlayer ? 220.f : 40.f;
+            splinter.lifetimeMin = 0.25f;
+            splinter.lifetimeMax = 0.5f;
+            splinter.sizeStartMin = 2.5f;
+            splinter.sizeStartMax = 5.f;
+            splinter.sizeEnd = 0.5f;
+            splinter.colorStart = sf::Color(255, 240, 120, 255);
+            splinter.colorEnd = sf::Color(100, 180, 50, 0);
+            splinter.gravityMin = 150.f;
+            splinter.gravityMax = 260.f;
+            splinter.additive = true;
+            combatParticles.emit(splinter);
+            break;
+        }
+
+        case ClassType::HEALER: {
+            // Radiant holy column of light and rising gold stars
+            EmitterConfig column;
+            column.origin = {targetX, targetY + 50.f};
+            column.shape = EmitterShape::CIRCLE;
+            column.radius = 35.f;
+            column.count = 28;
+            column.speedMin = 80.f;
+            column.speedMax = 200.f;
+            column.angleMin = 260.f;
+            column.angleMax = 280.f; // straight up
+            column.lifetimeMin = 0.4f;
+            column.lifetimeMax = 0.8f;
+            column.sizeStartMin = 4.f;
+            column.sizeStartMax = 8.f;
+            column.sizeEnd = 1.f;
+            column.colorStart = sf::Color(255, 235, 140, 255);
+            column.colorEnd = sf::Color(255, 170, 40, 0);
+            column.additive = true;
+            combatParticles.emit(column);
+            break;
+        }
+    }
+}
+
+void BattleRenderer::emitHealVFX(bool isPlayer, int amount) {
+    const float x = isPlayer ? (PLAYER_BOX_X + 75.f) : (ENEMY_BOX_X + 75.f);
+    const float y = isPlayer ? (PLAYER_BOX_Y + 75.f) : (ENEMY_BOX_Y + 75.f);
+
+    // Rising green healing leaves & golden sparkles
+    EmitterConfig heal;
+    heal.origin = {x, y + 40.f};
+    heal.shape = EmitterShape::CIRCLE;
+    heal.radius = 45.f;
+    heal.count = std::clamp(amount / 2 + 12, 14, 34);
+    heal.speedMin = 50.f;
+    heal.speedMax = 140.f;
+    heal.angleMin = 250.f;
+    heal.angleMax = 290.f; // upward fountain
+    heal.lifetimeMin = 0.5f;
+    heal.lifetimeMax = 0.95f;
+    heal.sizeStartMin = 4.f;
+    heal.sizeStartMax = 8.f;
+    heal.sizeEnd = 1.f;
+    heal.colorStart = sf::Color(130, 255, 170, 255);
+    heal.colorEnd = sf::Color(40, 200, 90, 0);
+    heal.rotSpeedMin = -4.f;
+    heal.rotSpeedMax = 4.f;
+    heal.additive = true;
+    combatParticles.emit(heal);
+
+    // Sparkle motes
+    EmitterConfig sparkle = heal;
+    sparkle.count = 16;
+    sparkle.speedMin = 30.f;
+    sparkle.speedMax = 90.f;
+    sparkle.colorStart = sf::Color(255, 245, 160, 255);
+    sparkle.colorEnd = sf::Color(255, 210, 50, 0);
+    sparkle.sizeStartMin = 3.f;
+    sparkle.sizeStartMax = 5.f;
+    combatParticles.emit(sparkle);
+}
+
+void BattleRenderer::emitMomentumAura(float dt) {
+    // Electrical fire aura continuously encircling player sprite
+    EmitterConfig aura;
+    aura.origin = {PLAYER_BOX_X + 75.f, PLAYER_BOX_Y + 75.f};
+    aura.shape = EmitterShape::CIRCLE;
+    aura.radius = 58.f;
+    aura.speedMin = 35.f;
+    aura.speedMax = 95.f;
+    aura.angleMin = 0.f;
+    aura.angleMax = 360.f;
+    aura.lifetimeMin = 0.3f;
+    aura.lifetimeMax = 0.6f;
+    aura.sizeStartMin = 3.5f;
+    aura.sizeStartMax = 6.5f;
+    aura.sizeEnd = 0.8f;
+    aura.colorStart = sf::Color(100, 240, 255, 220);
+    aura.colorEnd = sf::Color(255, 180, 50, 0);
+    aura.rotSpeedMin = -6.f;
+    aura.rotSpeedMax = 6.f;
+    aura.additive = true;
+    combatParticles.emitContinuous(aura, 24.f, dt);
+}
+
+void BattleRenderer::emitBossAura(float x, float y, float dt) {
+    // Swirling dark violet and crimson embers behind boss
+    EmitterConfig bossAura;
+    bossAura.origin = {x + 85.f, y + 85.f};
+    bossAura.shape = EmitterShape::CIRCLE;
+    bossAura.radius = 70.f;
+    bossAura.speedMin = 30.f;
+    bossAura.speedMax = 80.f;
+    bossAura.angleMin = 0.f;
+    bossAura.angleMax = 360.f;
+    bossAura.lifetimeMin = 0.45f;
+    bossAura.lifetimeMax = 0.85f;
+    bossAura.sizeStartMin = 5.f;
+    bossAura.sizeStartMax = 9.f;
+    bossAura.sizeEnd = 1.f;
+    bossAura.colorStart = sf::Color(180, 45, 120, 210);
+    bossAura.colorEnd = sf::Color(55, 10, 65, 0);
+    bossAura.rotSpeedMin = -3.f;
+    bossAura.rotSpeedMax = 3.f;
+    bossAura.additive = true;
+    combatParticles.emitContinuous(bossAura, 22.f, dt);
+}
+
+void BattleRenderer::emitDissolveParticles(float x, float y) {
+    EmitterConfig dis;
+    dis.origin = {x + 75.f, y + 75.f};
+    dis.shape = EmitterShape::CIRCLE;
+    dis.radius = 55.f;
+    dis.count = 35;
+    dis.speedMin = 40.f;
+    dis.speedMax = 120.f;
+    dis.angleMin = 240.f;
+    dis.angleMax = 300.f; // upward ascendance
+    dis.lifetimeMin = 0.6f;
+    dis.lifetimeMax = 1.2f;
+    dis.sizeStartMin = 4.f;
+    dis.sizeStartMax = 8.f;
+    dis.sizeEnd = 0.5f;
+    dis.colorStart = sf::Color(255, 255, 240, 240);
+    dis.colorEnd = sf::Color(180, 200, 255, 0);
+    dis.additive = true;
+    combatParticles.emit(dis);
+}
+
+void BattleRenderer::drawAmbientParticles(float dt) {
+    // Environment particle theme shifted by floor:
+    // F1-3: Drifting forest leaves/spores (downward/right)
+    // F4: Dark keep arcane motes / violet sparks
+    // F5-7: Caldera volcanic ash & embers (upward)
+    // F8: Cosmic stardust / celestial motes (twinkling)
+    EmitterConfig amb;
+    amb.shape = EmitterShape::POINT;
+    const float w = static_cast<float>(layoutSize.x);
+    const float h = static_cast<float>(layoutSize.y);
+
+    if (currentFloor <= 3) {
+        amb.origin = {static_cast<float>(std::rand() % static_cast<int>(w)), -10.f};
+        amb.speedMin = 30.f;
+        amb.speedMax = 70.f;
+        amb.angleMin = 45.f;
+        amb.angleMax = 85.f; // drifting down-right
+        amb.lifetimeMin = 4.5f;
+        amb.lifetimeMax = 8.0f;
+        amb.sizeStartMin = 3.f;
+        amb.sizeStartMax = 6.f;
+        amb.sizeEnd = 2.f;
+        amb.colorStart = sf::Color(110, 210, 130, 175);
+        amb.colorEnd = sf::Color(60, 160, 90, 0);
+        amb.rotSpeedMin = -1.5f;
+        amb.rotSpeedMax = 1.5f;
+        amb.additive = false;
+        ambientParticles.emitContinuous(amb, 7.f, dt);
+    } else if (currentFloor == 4) {
+        amb.origin = {static_cast<float>(std::rand() % static_cast<int>(w)),
+                      static_cast<float>(std::rand() % static_cast<int>(h))};
+        amb.speedMin = 15.f;
+        amb.speedMax = 45.f;
+        amb.angleMin = 0.f;
+        amb.angleMax = 360.f;
+        amb.lifetimeMin = 2.5f;
+        amb.lifetimeMax = 5.0f;
+        amb.sizeStartMin = 3.5f;
+        amb.sizeStartMax = 7.f;
+        amb.sizeEnd = 0.8f;
+        amb.colorStart = sf::Color(170, 90, 235, 180);
+        amb.colorEnd = sf::Color(80, 25, 140, 0);
+        amb.additive = true;
+        ambientParticles.emitContinuous(amb, 9.f, dt);
+    } else if (currentFloor <= 7) {
+        amb.origin = {static_cast<float>(std::rand() % static_cast<int>(w)), h + 10.f};
+        amb.speedMin = 40.f;
+        amb.speedMax = 95.f;
+        amb.angleMin = 250.f;
+        amb.angleMax = 290.f; // rising upward
+        amb.lifetimeMin = 3.5f;
+        amb.lifetimeMax = 6.5f;
+        amb.sizeStartMin = 3.f;
+        amb.sizeStartMax = 6.f;
+        amb.sizeEnd = 0.5f;
+        amb.colorStart = sf::Color(255, 155, 50, 210);
+        amb.colorEnd = sf::Color(220, 45, 15, 0);
+        amb.gravityMin = -15.f;
+        amb.gravityMax = -35.f; // buoyant rise
+        amb.additive = true;
+        ambientParticles.emitContinuous(amb, 12.f, dt);
+    } else { // Floor 8: Final Boss Astral Stardust
+        amb.origin = {static_cast<float>(std::rand() % static_cast<int>(w)),
+                      static_cast<float>(std::rand() % static_cast<int>(h))};
+        amb.speedMin = 10.f;
+        amb.speedMax = 35.f;
+        amb.angleMin = 0.f;
+        amb.angleMax = 360.f;
+        amb.lifetimeMin = 3.0f;
+        amb.lifetimeMax = 6.0f;
+        amb.sizeStartMin = 3.f;
+        amb.sizeStartMax = 6.f;
+        amb.sizeEnd = 1.f;
+        amb.colorStart = sf::Color(255, 230, 160, 220);
+        amb.colorEnd = sf::Color(140, 190, 255, 0);
+        amb.additive = true;
+        ambientParticles.emitContinuous(amb, 14.f, dt);
+    }
+
+    ambientParticles.update(dt);
+    ambientParticles.draw(window);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  VISUAL OVERHAUL - HUD, Beveled Gradient Bars, Badges & Vignette
+// ═══════════════════════════════════════════════════════════════════════════
+
+void BattleRenderer::drawHealthBar(float x, float y, float currentHp, float displayHp, int maxHp) {
+    // 1. Dark metallic recessed background
+    sf::RectangleShape background({BAR_WIDTH, BAR_HEIGHT});
+    background.setPosition({x, y});
+    background.setFillColor(sf::Color(18, 24, 28));
+    background.setOutlineColor(sf::Color(65, 75, 80));
+    background.setOutlineThickness(1.5f);
+    window.draw(background);
+
+    float currentRatio = maxHp > 0 ? currentHp / static_cast<float>(maxHp) : 0.f;
+    float displayRatio = maxHp > 0 ? displayHp / static_cast<float>(maxHp) : 0.f;
+    currentRatio = std::clamp(currentRatio, 0.f, 1.f);
+    displayRatio = std::clamp(displayRatio, 0.f, 1.f);
+
+    // 2. Smooth trailing red damage buffer
+    if (displayRatio > currentRatio) {
+        sf::RectangleShape trail({BAR_WIDTH * displayRatio, BAR_HEIGHT});
+        trail.setPosition({x, y});
+        trail.setFillColor(sf::Color(215, 60, 45, 220));
+        window.draw(trail);
+    }
+
+    // 3. Dynamic Beveled Gradient Fill
+    const float fillRatio = std::min(currentRatio, displayRatio);
+    const float fillWidth = BAR_WIDTH * fillRatio;
+    if (fillWidth > 1.f) {
+        sf::Color topColor, botColor;
+        if (currentRatio < 0.25f) {
+            topColor = sf::Color(245, 70, 70);
+            botColor = sf::Color(165, 25, 25);
+        } else if (currentRatio < 0.50f) {
+            topColor = sf::Color(250, 205, 50);
+            botColor = sf::Color(190, 135, 20);
+        } else {
+            topColor = sf::Color(65, 225, 105);
+            botColor = sf::Color(35, 155, 60);
+        }
+
+        // Two-triangle gradient bar
+        sf::VertexArray grad(sf::PrimitiveType::Triangles, 6);
+        grad[0].position = {x, y};              grad[0].color = topColor;
+        grad[1].position = {x + fillWidth, y};  grad[1].color = topColor;
+        grad[2].position = {x + fillWidth, y + BAR_HEIGHT}; grad[2].color = botColor;
+
+        grad[3].position = {x, y};              grad[3].color = topColor;
+        grad[4].position = {x + fillWidth, y + BAR_HEIGHT}; grad[4].color = botColor;
+        grad[5].position = {x, y + BAR_HEIGHT}; grad[5].color = botColor;
+        window.draw(grad);
+
+        // Highlight line on top bevel edge
+        sf::RectangleShape topHighlight({fillWidth, 1.5f});
+        topHighlight.setPosition({x, y});
+        topHighlight.setFillColor(sf::Color(255, 255, 255, 140));
+        window.draw(topHighlight);
+    }
+
+    // 4. Beveled border with corner notches
+    sf::RectangleShape border({BAR_WIDTH, BAR_HEIGHT});
+    border.setPosition({x, y});
+    border.setFillColor(sf::Color::Transparent);
+    border.setOutlineColor(sf::Color(210, 225, 220));
+    border.setOutlineThickness(1.f);
+    window.draw(border);
+
+    // 5. Centered text overlay
+    if (fontLoaded) {
+        std::string hpStr = std::to_string(static_cast<int>(std::round(currentHp))) + "/" + std::to_string(maxHp);
+        sf::Text hpText(font, hpStr, 9);
+        const float textW = hpText.getLocalBounds().size.x;
+        hpText.setPosition({x + (BAR_WIDTH - textW) * 0.5f, y + 2.f});
+        hpText.setFillColor(sf::Color(255, 255, 255, 240));
+        hpText.setOutlineColor(sf::Color(0, 0, 0, 220));
+        hpText.setOutlineThickness(1.2f);
+        window.draw(hpText);
+    }
+}
+
+void BattleRenderer::drawManaBar(float x, float y, float currentMana, float displayMana, int maxMana) {
+    const float barHeight = BAR_HEIGHT * 0.82f;
+
+    // 1. Recessed dark navy background
+    sf::RectangleShape background({BAR_WIDTH, barHeight});
+    background.setPosition({x, y});
+    background.setFillColor(sf::Color(16, 24, 38));
+    background.setOutlineColor(sf::Color(55, 75, 110));
+    background.setOutlineThickness(1.2f);
+    window.draw(background);
+
+    float currentRatio = maxMana > 0 ? currentMana / static_cast<float>(maxMana) : 0.f;
+    float displayRatio = maxMana > 0 ? displayMana / static_cast<float>(maxMana) : 0.f;
+    currentRatio = std::clamp(currentRatio, 0.f, 1.f);
+    displayRatio = std::clamp(displayRatio, 0.f, 1.f);
+
+    if (displayRatio > currentRatio) {
+        sf::RectangleShape trail({BAR_WIDTH * displayRatio, barHeight});
+        trail.setPosition({x, y});
+        trail.setFillColor(sf::Color(120, 150, 230, 190));
+        window.draw(trail);
+    }
+
+    const float fillRatio = std::min(currentRatio, displayRatio);
+    const float fillWidth = BAR_WIDTH * fillRatio;
+    if (fillWidth > 1.f) {
+        const sf::Color topColor(80, 165, 255);
+        const sf::Color botColor(40, 100, 215);
+
+        sf::VertexArray grad(sf::PrimitiveType::Triangles, 6);
+        grad[0].position = {x, y};              grad[0].color = topColor;
+        grad[1].position = {x + fillWidth, y};  grad[1].color = topColor;
+        grad[2].position = {x + fillWidth, y + barHeight}; grad[2].color = botColor;
+
+        grad[3].position = {x, y};              grad[3].color = topColor;
+        grad[4].position = {x + fillWidth, y + barHeight}; grad[4].color = botColor;
+        grad[5].position = {x, y + barHeight};  grad[5].color = botColor;
+        window.draw(grad);
+
+        // Highlight line
+        sf::RectangleShape topHighlight({fillWidth, 1.f});
+        topHighlight.setPosition({x, y});
+        topHighlight.setFillColor(sf::Color(255, 255, 255, 150));
+        window.draw(topHighlight);
+    }
+
+    sf::RectangleShape border({BAR_WIDTH, barHeight});
+    border.setPosition({x, y});
+    border.setFillColor(sf::Color::Transparent);
+    border.setOutlineColor(sf::Color(180, 210, 255));
+    border.setOutlineThickness(1.f);
+    window.draw(border);
+
+    // Centered text overlay
+    if (fontLoaded) {
+        std::string mpStr = std::to_string(static_cast<int>(std::round(currentMana))) + "/" + std::to_string(maxMana);
+        sf::Text mpText(font, mpStr, 8);
+        const float textW = mpText.getLocalBounds().size.x;
+        mpText.setPosition({x + (BAR_WIDTH - textW) * 0.5f, y + 1.f});
+        mpText.setFillColor(sf::Color(240, 248, 255, 235));
+        mpText.setOutlineColor(sf::Color(0, 0, 0, 210));
+        mpText.setOutlineThickness(1.0f);
+        window.draw(mpText);
+    }
+}
+
+void BattleRenderer::drawBossHealthBar(Character* boss, float displayHp, const std::string& phaseName) {
+    if (!boss) return;
+    const float screenW = static_cast<float>(layoutSize.x);
+    const float barW = 600.f;
+    const float barH = 22.f;
+    const float barX = (screenW - barW) * 0.5f;
+    const float barY = 32.f;
+
+    // 1. Ornate Boss Bar Header with Gold Accents
+    sf::RectangleShape headerPlate({barW + 24.f, barH + 34.f});
+    headerPlate.setPosition({barX - 12.f, barY - 22.f});
+    headerPlate.setFillColor(sf::Color(18, 14, 22, 240));
+    headerPlate.setOutlineColor(sf::Color(235, 185, 75));
+    headerPlate.setOutlineThickness(2.5f);
+    window.draw(headerPlate);
+
+    // Gold corner jewel squares
+    auto drawJewel = [&](float jx, float jy) {
+        sf::RectangleShape jw({8.f, 8.f});
+        jw.setOrigin({4.f, 4.f});
+        jw.setPosition({jx, jy});
+        jw.setRotation(sf::degrees(45.f));
+        jw.setFillColor(sf::Color(255, 220, 90));
+        jw.setOutlineColor(sf::Color(140, 90, 25));
+        jw.setOutlineThickness(1.f);
+        window.draw(jw);
+    };
+    drawJewel(barX - 12.f, barY - 22.f);
+    drawJewel(barX + barW + 12.f, barY - 22.f);
+    drawJewel(barX - 12.f, barY + barH + 12.f);
+    drawJewel(barX + barW + 12.f, barY + barH + 12.f);
+
+    // 2. Boss Name & Phase Badge
+    if (fontLoaded) {
+        sf::Text bossTitle(font, boss->getName(), 14);
+        bossTitle.setPosition({barX, barY - 18.f});
+        bossTitle.setFillColor(sf::Color(255, 230, 150));
+        bossTitle.setOutlineColor(sf::Color(40, 10, 15));
+        bossTitle.setOutlineThickness(1.5f);
+        window.draw(bossTitle);
+
+        // Phase badge
+        sf::Color phaseCol = sf::Color(100, 230, 140);
+        if (phaseName == "[ENRAGED]") phaseCol = sf::Color(255, 175, 45);
+        else if (phaseName == "[DESPERATION]") phaseCol = sf::Color(255, 60, 60);
+        else if (phaseName == "[DEFENSIVE]") phaseCol = sf::Color(120, 200, 255);
+
+        sf::Text phaseText(font, phaseName, 12);
+        const float pw = phaseText.getLocalBounds().size.x;
+        phaseText.setPosition({barX + barW - pw, barY - 18.f});
+        phaseText.setFillColor(phaseCol);
+        phaseText.setOutlineColor(sf::Color(0, 0, 0, 240));
+        phaseText.setOutlineThickness(1.5f);
+        window.draw(phaseText);
+    }
+
+    // 3. Recessed Health Bar Background
+    sf::RectangleShape bossBg({barW, barH});
+    bossBg.setPosition({barX, barY});
+    bossBg.setFillColor(sf::Color(25, 16, 20));
+    window.draw(bossBg);
+
+    // 4. Fill with Crimson to Fiery Orange Gradient
+    float curRatio = boss->getMaxHp() > 0 ? boss->getHp() / static_cast<float>(boss->getMaxHp()) : 0.f;
+    float dispRatio = boss->getMaxHp() > 0 ? displayHp / static_cast<float>(boss->getMaxHp()) : 0.f;
+    curRatio = std::clamp(curRatio, 0.f, 1.f);
+    dispRatio = std::clamp(dispRatio, 0.f, 1.f);
+
+    // Trailing hit bar
+    if (dispRatio > curRatio) {
+        sf::RectangleShape tr({barW * dispRatio, barH});
+        tr.setPosition({barX, barY});
+        tr.setFillColor(sf::Color(230, 80, 50, 210));
+        window.draw(tr);
+    }
+
+    const float fillW = barW * std::min(curRatio, dispRatio);
+    if (fillW > 1.f) {
+        sf::Color tc(240, 75, 50);
+        sf::Color bc(160, 20, 30);
+        if (curRatio <= 0.35f) {
+            tc = sf::Color(255, 40, 40);
+            bc = sf::Color(120, 10, 20);
+        }
+
+        sf::VertexArray g(sf::PrimitiveType::Triangles, 6);
+        g[0].position = {barX, barY};          g[0].color = tc;
+        g[1].position = {barX + fillW, barY};  g[1].color = tc;
+        g[2].position = {barX + fillW, barY + barH}; g[2].color = bc;
+
+        g[3].position = {barX, barY};          g[3].color = tc;
+        g[4].position = {barX + fillW, barY + barH}; g[4].color = bc;
+        g[5].position = {barX, barY + barH};   g[5].color = bc;
+        window.draw(g);
+
+        sf::RectangleShape topHi({fillW, 2.f});
+        topHi.setPosition({barX, barY});
+        topHi.setFillColor(sf::Color(255, 230, 200, 160));
+        window.draw(topHi);
+    }
+
+    // 5. Phase Transition Notch Marks at 65% and 35% HP
+    const float notch65X = barX + barW * 0.65f;
+    const float notch35X = barX + barW * 0.35f;
+
+    auto drawNotch = [&](float nx, const std::string& label) {
+        sf::RectangleShape nLine({2.5f, barH + 6.f});
+        nLine.setPosition({nx - 1.25f, barY - 3.f});
+        nLine.setFillColor(sf::Color(255, 220, 100));
+        window.draw(nLine);
+
+        // Small notch chevron
+        sf::CircleShape chev(3.5f, 3); // triangle
+        chev.setOrigin({3.5f, 3.5f});
+        chev.setPosition({nx, barY - 4.f});
+        chev.setFillColor(sf::Color(255, 220, 100));
+        window.draw(chev);
+    };
+    drawNotch(notch65X, "65%");
+    drawNotch(notch35X, "35%");
+
+    // Outer border
+    sf::RectangleShape bossBorder({barW, barH});
+    bossBorder.setPosition({barX, barY});
+    bossBorder.setFillColor(sf::Color::Transparent);
+    bossBorder.setOutlineColor(sf::Color(245, 200, 95));
+    bossBorder.setOutlineThickness(1.5f);
+    window.draw(bossBorder);
+
+    // HP Text Centered
+    if (fontLoaded) {
+        std::string hpStr = "HP " + std::to_string(boss->getHp()) + " / " + std::to_string(boss->getMaxHp());
+        sf::Text hpt(font, hpStr, 10);
+        const float hw = hpt.getLocalBounds().size.x;
+        hpt.setPosition({barX + (barW - hw) * 0.5f, barY + 5.f});
+        hpt.setFillColor(sf::Color(255, 255, 255, 240));
+        hpt.setOutlineColor(sf::Color(0, 0, 0, 230));
+        hpt.setOutlineThickness(1.5f);
+        window.draw(hpt);
+    }
+}
+
+void BattleRenderer::drawStatusBadges(Character* character, float x, float y, bool isPlayer) {
+    if (!character || !fontLoaded) return;
+
+    std::vector<std::pair<std::string, sf::Color>> badges;
+
+    if (character->getIsDefending()) {
+        badges.push_back({"GUARD", sf::Color(80, 200, 255)});
+    }
+    if (character->isStunned()) {
+        badges.push_back({"STUN", sf::Color(255, 210, 50)});
+    }
+    for (const auto& effect : character->getActiveEffects()) {
+        const std::string& name = effect->getName();
+        if (name == "Regen") badges.push_back({"REGEN", sf::Color(100, 240, 120)});
+        else if (name == "Poison") badges.push_back({"POISON", sf::Color(210, 80, 240)});
+        else badges.push_back({name, sf::Color(230, 200, 160)});
+    }
+
+    float badgeX = x;
+    const float badgeY = y;
+    for (const auto& b : badges) {
+        sf::Text bText(font, b.first, 8);
+        const float tw = bText.getLocalBounds().size.x;
+        const float bw = tw + 10.f;
+        const float bh = 14.f;
+
+        sf::RectangleShape pill({bw, bh});
+        pill.setPosition({badgeX, badgeY});
+        pill.setFillColor(sf::Color(20, 20, 28, 220));
+        pill.setOutlineColor(b.second);
+        pill.setOutlineThickness(1.2f);
+        window.draw(pill);
+
+        bText.setPosition({badgeX + 5.f, badgeY + 2.f});
+        bText.setFillColor(b.second);
+        window.draw(bText);
+
+        badgeX += bw + 6.f;
+    }
+}
+
+void BattleRenderer::drawLowHpVignette() {
+    const float w = static_cast<float>(layoutSize.x);
+    const float h = static_cast<float>(layoutSize.y);
+    const float time = globalClock.getElapsedTime().asSeconds();
+    // Heartbeat pulsation frequency ~ 4.5 rad/s
+    const float pulse = (std::sin(time * 4.5f) + 1.f) * 0.5f; // 0 to 1
+    const std::uint8_t alpha = static_cast<std::uint8_t>(60 + pulse * 75); // 60 to 135
+
+    const float borderThick = 45.f;
+    // Top border
+    sf::RectangleShape topB({w, borderThick});
+    topB.setPosition({0.f, 0.f});
+    topB.setFillColor(sf::Color(210, 25, 25, alpha));
+    window.draw(topB);
+
+    // Bottom border
+    sf::RectangleShape botB({w, borderThick});
+    botB.setPosition({0.f, h - borderThick});
+    botB.setFillColor(sf::Color(210, 25, 25, alpha));
+    window.draw(botB);
+
+    // Left border
+    sf::RectangleShape leftB({borderThick, h});
+    leftB.setPosition({0.f, 0.f});
+    leftB.setFillColor(sf::Color(210, 25, 25, alpha));
+    window.draw(leftB);
+
+    // Right border
+    sf::RectangleShape rightB({borderThick, h});
+    rightB.setPosition({w - borderThick, 0.f});
+    rightB.setFillColor(sf::Color(210, 25, 25, alpha));
+    window.draw(rightB);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  CHARACTER RENDERING & PANELS
+// ═══════════════════════════════════════════════════════════════════════════
+
+void BattleRenderer::drawCharacterPanel(Character* character, float x, float y, bool isPlayer,
+                                        bool hitFlash, float shakeOffset,
+                                        bool isAttacking, float attackProgress,
+                                        float idleBob, bool dissolving,
+                                        float dissolveProgress) {
+    if (!character) return;
+    float lungeX = 0.f;
+    float lungeY = 0.f;
+    if (isAttacking) {
+        const float lungeProgress = std::sin(attackProgress * 3.14159f);
+        if (isPlayer) {
+            lungeX = lungeProgress * 38.f;
+            lungeY = -lungeProgress * 16.f;
+        } else {
+            lungeX = -lungeProgress * 38.f;
+            lungeY = lungeProgress * 16.f;
+        }
+    }
+
+    const float spriteX = x + shakeOffset + lungeX;
+    const float spriteY = y + lungeY + idleBob;
+    ClassType type = character->getClassType();
+
+    // Check boss distinction
+    const bool isBossEnemy = !isPlayer && (currentEnemyIsBoss || currentEnemyIsMiniBoss);
+    const float scaleMultiplier = isBossEnemy ? 1.18f : 1.0f;
+    const float effectiveSpriteSize = SPRITE_SIZE * scaleMultiplier;
+
+    // Boss Pulsing Aura behind sprite
+    if (isBossEnemy) {
+        const float time = globalClock.getElapsedTime().asSeconds();
+        const float auraPulse = (std::sin(time * 3.0f) + 1.f) * 0.5f;
+        const float auraRadius = (effectiveSpriteSize * 0.55f) + (auraPulse * 12.f);
+
+        sf::CircleShape bossAura(auraRadius);
+        bossAura.setOrigin({auraRadius, auraRadius});
+        bossAura.setPosition({spriteX + effectiveSpriteSize * 0.5f, spriteY + effectiveSpriteSize * 0.5f});
+        bossAura.setFillColor(sf::Color(90, 15, 60, static_cast<std::uint8_t>(70 + auraPulse * 45)));
+        bossAura.setOutlineColor(sf::Color(220, 60, 120, static_cast<std::uint8_t>(120 + auraPulse * 60)));
+        bossAura.setOutlineThickness(2.5f);
+        window.draw(bossAura);
+    }
+
+    const sf::Texture* chosenTexture = nullptr;
+    if (isAttacking) {
+        auto atkIt = attackTextures.find(type);
+        if (atkIt != attackTextures.end()) chosenTexture = &atkIt->second;
+    }
+    if (!chosenTexture) {
+        const auto& textureMap = isPlayer ? backTextures : frontTextures;
+        auto it = textureMap.find(type);
+        if (it != textureMap.end()) chosenTexture = &it->second;
+    }
+
+    if (chosenTexture) {
+        sf::Sprite sprite(*chosenTexture);
+        sf::Vector2u texSize = chosenTexture->getSize();
+        float scale = effectiveSpriteSize / static_cast<float>(std::max(texSize.x, texSize.y));
+        sprite.setScale({scale, scale});
+        sprite.setPosition({spriteX, spriteY});
+
+        if (dissolving) {
+            const float alpha = std::clamp(1.f - dissolveProgress, 0.f, 1.f);
+            sprite.setColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(alpha * 255.f)));
+        }
+        window.draw(sprite);
+    } else {
+        sf::RectangleShape placeholder({80.f * scaleMultiplier, 100.f * scaleMultiplier});
+        placeholder.setPosition({spriteX + 25.f, spriteY + 25.f});
+
+        sf::Color color;
+        switch (type) {
+            case ClassType::SAMURAI: color = sf::Color(160, 90, 60);  break;
+            case ClassType::PYSCHIC: color = sf::Color(160, 90, 200); break;
+            case ClassType::ARCHER:  color = sf::Color(90, 160, 90);  break;
+            case ClassType::HEALER:  color = sf::Color(220, 200, 130); break;
+        }
+        placeholder.setFillColor(color);
+        window.draw(placeholder);
+    }
+
+    if (hitFlash) {
+        sf::RectangleShape flash({effectiveSpriteSize, effectiveSpriteSize});
+        flash.setPosition({spriteX, spriteY});
+        flash.setFillColor(sf::Color(255, 255, 255, 120));
+        window.draw(flash);
+    }
+
+    // Status effect badges above character sprite
+    drawStatusBadges(character, spriteX, spriteY - 20.f, isPlayer);
+
+    // Normal Character Status Card (only if not a boss with top grand health bar)
+    if (!isBossEnemy) {
+        const float cardX = isPlayer ? 235.f : 385.f;
+        const float cardY = isPlayer ? 283.f : 28.f;
+        sf::RectangleShape cardShadow({350.f, 94.f});
+        cardShadow.setPosition({cardX + 5.f, cardY + 5.f});
+        cardShadow.setFillColor(sf::Color(0, 0, 0, 130));
+        window.draw(cardShadow);
+        sf::RectangleShape card({350.f, 94.f});
+        card.setPosition({cardX, cardY});
+        card.setFillColor(isPlayer ? sf::Color(20, 42, 49, 238) : sf::Color(48, 37, 31, 238));
+        card.setOutlineColor(isPlayer ? sf::Color(99, 191, 177) : sf::Color(228, 164, 96));
+        card.setOutlineThickness(2.5f);
+        window.draw(card);
+
+        if (fontLoaded) {
+            sf::Text nameText(font, character->getName() + "  Lv." + std::to_string(character->getLevel()), 17);
+            nameText.setPosition({cardX + 10.f, cardY + 8.f});
+            nameText.setFillColor(sf::Color(255, 245, 207));
+            window.draw(nameText);
+
+            sf::Text hpLabel(font, "HP", 13);
+            hpLabel.setPosition({cardX + 11.f, cardY + 37.f});
+            hpLabel.setFillColor(sf::Color(237, 245, 231));
+            window.draw(hpLabel);
+
+            sf::Text mpLabel(font, "MP", 13);
+            mpLabel.setPosition({cardX + 11.f, cardY + 63.f});
+            mpLabel.setFillColor(sf::Color(220, 232, 255));
+            window.draw(mpLabel);
+        }
+
+        const float curHp = static_cast<float>(character->getHp());
+        const float dispHp = isPlayer ? playerDisplayHp : enemyDisplayHp;
+        const float curMp = static_cast<float>(character->getMana());
+        const float dispMp = isPlayer ? playerDisplayMana : enemyDisplayMana;
+        drawHealthBar(cardX + 42.f, cardY + 35.f, curHp, dispHp >= 0.f ? dispHp : curHp, character->getMaxHp());
+        drawManaBar(cardX + 42.f, cardY + 62.f, curMp, dispMp >= 0.f ? dispMp : curMp, character->getMaxMana());
+    } else {
+        // Boss still has its top health bar, but player card is drawn as usual
+        if (isPlayer) {
+            const float cardX = 235.f;
+            const float cardY = 283.f;
+            sf::RectangleShape cardShadow({350.f, 94.f});
+            cardShadow.setPosition({cardX + 5.f, cardY + 5.f});
+            cardShadow.setFillColor(sf::Color(0, 0, 0, 130));
+            window.draw(cardShadow);
+            sf::RectangleShape card({350.f, 94.f});
+            card.setPosition({cardX, cardY});
+            card.setFillColor(sf::Color(20, 42, 49, 238));
+            card.setOutlineColor(sf::Color(99, 191, 177));
+            card.setOutlineThickness(2.5f);
+            window.draw(card);
+
+            if (fontLoaded) {
+                sf::Text nameText(font, character->getName() + "  Lv." + std::to_string(character->getLevel()), 17);
+                nameText.setPosition({cardX + 10.f, cardY + 8.f});
+                nameText.setFillColor(sf::Color(255, 245, 207));
+                window.draw(nameText);
+
+                sf::Text hpLabel(font, "HP", 13);
+                hpLabel.setPosition({cardX + 11.f, cardY + 37.f});
+                hpLabel.setFillColor(sf::Color(237, 245, 231));
+                window.draw(hpLabel);
+
+                sf::Text mpLabel(font, "MP", 13);
+                mpLabel.setPosition({cardX + 11.f, cardY + 63.f});
+                mpLabel.setFillColor(sf::Color(220, 232, 255));
+                window.draw(mpLabel);
+            }
+
+            const float curHp = static_cast<float>(character->getHp());
+            const float dispHp = playerDisplayHp;
+            const float curMp = static_cast<float>(character->getMana());
+            const float dispMp = playerDisplayMana;
+            drawHealthBar(cardX + 42.f, cardY + 35.f, curHp, dispHp >= 0.f ? dispHp : curHp, character->getMaxHp());
+            drawManaBar(cardX + 42.f, cardY + 62.f, curMp, dispMp >= 0.f ? dispMp : curMp, character->getMaxMana());
+        }
+    }
+}
+
+void BattleRenderer::drawBackground() {
+    const sf::Vector2u size = layoutSize;
+    const float width = static_cast<float>(size.x);
+    const float height = static_cast<float>(size.y);
+
+    if (backgroundLayersLoaded) {
+        for (const sf::Texture& texture : backgroundLayers) {
+            const sf::Vector2u textureSize = texture.getSize();
+            const float scale = std::max(width / static_cast<float>(textureSize.x),
+                                         height / static_cast<float>(textureSize.y));
+            sf::Sprite layer(texture);
+            layer.setScale({scale, scale});
+            layer.setPosition({(width - textureSize.x * scale) / 2.f,
+                               (height - textureSize.y * scale) / 2.f});
+            window.draw(layer);
+        }
+        return;
+    }
+
+    const float horizon = height * 0.69f;
+
+    sf::RectangleShape sky({width, height});
+    sky.setFillColor(sf::Color(115, 177, 207));
+    window.draw(sky);
+
+    sf::CircleShape sun(34.f);
+    sun.setPosition({width * 0.72f, 42.f});
+    sun.setFillColor(sf::Color(255, 225, 151, 220));
+    window.draw(sun);
+
+    sf::ConvexShape farHill;
+    farHill.setPointCount(5);
+    farHill.setPoint(0, {0.f, horizon});
+    farHill.setPoint(1, {width * 0.21f, horizon - 94.f});
+    farHill.setPoint(2, {width * 0.42f, horizon});
+    farHill.setPoint(3, {width * 0.73f, horizon - 68.f});
+    farHill.setPoint(4, {width, horizon});
+    farHill.setFillColor(sf::Color(93, 151, 155));
+    window.draw(farHill);
+
+    sf::RectangleShape ground({width, height - horizon});
+    ground.setPosition({0.f, horizon});
+    ground.setFillColor(sf::Color(102, 157, 91));
+    window.draw(ground);
+
+    sf::RectangleShape arena({width * 0.92f, 70.f});
+    arena.setPosition({width * 0.04f, horizon - 16.f});
+    arena.setFillColor(sf::Color(133, 181, 112));
+    arena.setOutlineColor(sf::Color(84, 132, 79));
+    arena.setOutlineThickness(3.f);
+    window.draw(arena);
+
+    sf::RectangleShape horizonLine({width, 3.f});
+    horizonLine.setPosition({0.f, horizon});
+    horizonLine.setFillColor(sf::Color(222, 211, 157, 180));
+    window.draw(horizonLine);
+}
+
+void BattleRenderer::renderBattle(const Battle& battle, const std::string& messageText,
+                                  const std::string& statusText, bool skillMenuOpen,
+                                  bool presentFrame, bool itemMenuOpen) {
+    const float dt = deltaClock.restart().asSeconds();
+    Character* player = battle.getPlayer();
+    Character* enemy = battle.getEnemy();
+
+    // Check boss status
+    if (enemy) {
+        const std::string& ename = enemy->getName();
+        currentEnemyIsBoss = (ename.find("[BOSS]") != std::string::npos || ename.find("OVERLORD") != std::string::npos || currentFloor == 8);
+        currentEnemyIsMiniBoss = (ename.find("[MINI-BOSS]") != std::string::npos);
+    }
+
+    if (observedPlayer != player || observedEnemy != enemy) {
+        observedPlayer = player;
+        observedEnemy = enemy;
+        lastObservedPlayerHp = player->getHp();
+        lastObservedEnemyHp = enemy->getHp();
+        playerDisplayHp = static_cast<float>(player->getHp());
+        enemyDisplayHp = static_cast<float>(enemy->getHp());
+        playerDisplayMana = static_cast<float>(player->getMana());
+        enemyDisplayMana = static_cast<float>(enemy->getMana());
+        playerHitAnimating = false;
+        enemyHitAnimating = false;
+        playerAttacking = false;
+        enemyAttacking = false;
+        playerDissolving = false;
+        enemyDissolving = false;
+        playerDissolveTimer = 0.f;
+        enemyDissolveTimer = 0.f;
+        screenTrauma = 0.f;
+        floatingTexts.clear();
+        combatParticles.clear();
+        ambientParticles.clear();
+        startBattleBgm();
+    } else {
+        // Player HP drops -> Enemy attacked player
+        if (player->getHp() < lastObservedPlayerHp) {
+            const int dmg = lastObservedPlayerHp - player->getHp();
+            playerHitClock.restart();
+            playerHitAnimating = true;
+            enemyAttackClock.restart();
+            enemyAttacking = true;
+            playHitSound();
+            spawnFloatingText("-" + std::to_string(dmg), PLAYER_BOX_X + 45.f, PLAYER_BOX_Y - 12.f, sf::Color(255, 75, 75));
+            emitHitSparks(PLAYER_BOX_X + 75.f, PLAYER_BOX_Y + 75.f, dmg);
+            emitSpellVFX(enemy->getClassType(), false, dmg);
+            screenTrauma = std::min(1.0f, screenTrauma + (dmg >= 25 ? 0.7f : 0.45f));
+        } else if (player->getHp() > lastObservedPlayerHp) {
+            const int heal = player->getHp() - lastObservedPlayerHp;
+            spawnFloatingText("+" + std::to_string(heal) + " HP", PLAYER_BOX_X + 45.f, PLAYER_BOX_Y - 12.f, sf::Color(80, 255, 120));
+            playHealSound();
+            emitHealVFX(true, heal);
+        }
+
+        // Enemy HP drops -> Player attacked enemy
+        if (enemy->getHp() < lastObservedEnemyHp) {
+            const int dmg = lastObservedEnemyHp - enemy->getHp();
+            enemyHitClock.restart();
+            enemyHitAnimating = true;
+            playerAttackClock.restart();
+            playerAttacking = true;
+            playHitSound();
+            spawnFloatingText("-" + std::to_string(dmg), ENEMY_BOX_X + 45.f, ENEMY_BOX_Y - 12.f, sf::Color(255, 80, 80));
+            emitHitSparks(ENEMY_BOX_X + 75.f, ENEMY_BOX_Y + 75.f, dmg);
+            emitSpellVFX(player->getClassType(), true, dmg);
+            screenTrauma = std::min(1.0f, screenTrauma + (dmg >= 25 ? 0.65f : 0.4f));
+        } else if (enemy->getHp() > lastObservedEnemyHp) {
+            const int heal = enemy->getHp() - lastObservedEnemyHp;
+            spawnFloatingText("+" + std::to_string(heal) + " HP", ENEMY_BOX_X + 45.f, ENEMY_BOX_Y - 12.f, sf::Color(80, 255, 120));
+            playHealSound();
+            emitHealVFX(false, heal);
+        }
+
+        lastObservedPlayerHp = player->getHp();
+        lastObservedEnemyHp = enemy->getHp();
+    }
+
+    // Check Momentum Surge activation
+    const bool currentSurge = battle.isMomentumSurgeActive();
+    if (currentSurge && !lastMomentumState) {
+        spawnFloatingText("MOMENTUM SURGE!", PLAYER_BOX_X + 30.f, PLAYER_BOX_Y - 35.f, sf::Color(255, 215, 60), 1.5f);
+    }
+    lastMomentumState = currentSurge;
+
+    if (currentSurge) {
+        emitMomentumAura(dt);
+    }
+
+    // Boss continuous aura
+    if (currentEnemyIsBoss || currentEnemyIsMiniBoss) {
+        emitBossAura(ENEMY_BOX_X, ENEMY_BOX_Y, dt);
+    }
+
+    // Defeated dissolve lifecycle
+    if (!player->isAlive()) {
+        if (!playerDissolving) {
+            playerDissolving = true;
+            playerDissolveTimer = 0.f;
+            emitDissolveParticles(PLAYER_BOX_X, PLAYER_BOX_Y);
+        }
+        playerDissolveTimer = std::min(DISSOLVE_DURATION, playerDissolveTimer + dt);
+    }
+    if (!enemy->isAlive()) {
+        if (!enemyDissolving) {
+            enemyDissolving = true;
+            enemyDissolveTimer = 0.f;
+            emitDissolveParticles(ENEMY_BOX_X, ENEMY_BOX_Y);
+        }
+        enemyDissolveTimer = std::min(DISSOLVE_DURATION, enemyDissolveTimer + dt);
+    }
+
+    // Smooth lerping
+    const float lerpFactor = std::clamp(dt * 8.f, 0.05f, 0.35f);
+    playerDisplayHp += (player->getHp() - playerDisplayHp) * lerpFactor;
+    enemyDisplayHp += (enemy->getHp() - enemyDisplayHp) * lerpFactor;
+    playerDisplayMana += (player->getMana() - playerDisplayMana) * lerpFactor;
+    enemyDisplayMana += (enemy->getMana() - enemyDisplayMana) * lerpFactor;
+
+    // Decay screen shake trauma
+    screenTrauma = std::max(0.f, screenTrauma - dt * 2.2f);
+    const float shakeIntensity = screenTrauma * screenTrauma; // quadratic falloff
+    const float globalTime = globalClock.getElapsedTime().asSeconds();
+    sf::Vector2f screenShakeOffset(
+        std::sin(globalTime * 38.f) * shakeIntensity * 10.f,
+        std::cos(globalTime * 44.f) * shakeIntensity * 10.f
+    );
+
+    constexpr float hitAnimationSeconds = 0.24f;
+    constexpr float attackAnimationSeconds = 0.32f;
+    const float playerHitTime = playerHitClock.getElapsedTime().asSeconds();
+    const float enemyHitTime = enemyHitClock.getElapsedTime().asSeconds();
+    const float playerAttackTime = playerAttackClock.getElapsedTime().asSeconds();
+    const float enemyAttackTime = enemyAttackClock.getElapsedTime().asSeconds();
+
+    if (playerHitTime >= hitAnimationSeconds) playerHitAnimating = false;
+    if (enemyHitTime >= hitAnimationSeconds) enemyHitAnimating = false;
+    if (playerAttackTime >= attackAnimationSeconds) playerAttacking = false;
+    if (enemyAttackTime >= attackAnimationSeconds) enemyAttacking = false;
+
+    const bool playerHitFlash = playerHitAnimating;
+    const bool enemyHitFlash = enemyHitAnimating;
+    const float playerLocalShake = playerHitFlash
+        ? std::sin(playerHitTime * 72.f) * 6.f * (1.f - playerHitTime / hitAnimationSeconds) : 0.f;
+    const float enemyLocalShake = enemyHitFlash
+        ? std::sin(enemyHitTime * 72.f) * 6.f * (1.f - enemyHitTime / hitAnimationSeconds) : 0.f;
+
+    const float playerAttackProgress = playerAttacking ? (playerAttackTime / attackAnimationSeconds) : 0.f;
+    const float enemyAttackProgress = enemyAttacking ? (enemyAttackTime / attackAnimationSeconds) : 0.f;
+
+    // Idle bobbing oscillation
+    const float playerIdleBob = std::sin(globalTime * 2.2f) * 3.5f;
+    const float enemyIdleBob = std::sin(globalTime * 2.2f + 1.8f) * 3.5f;
+
+    // Update particles
+    combatParticles.update(dt);
+
+    // Apply trauma screen shake to View
+    sf::View battleView(sf::FloatRect({0.f, 0.f},
+        {static_cast<float>(layoutSize.x), static_cast<float>(layoutSize.y)}));
+    battleView.setCenter({
+        layoutSize.x * 0.5f + screenShakeOffset.x,
+        layoutSize.y * 0.5f + screenShakeOffset.y
+    });
+    window.setView(battleView);
+
+    window.clear(sf::Color::Black);
+    drawBackground();
+
+    // Ambient floating particles behind characters
+    drawAmbientParticles(dt);
+
+    // Draw characters
+    drawCharacterPanel(enemy, ENEMY_BOX_X, ENEMY_BOX_Y, false, enemyHitFlash,
+                       enemyLocalShake, enemyAttacking, enemyAttackProgress,
+                       enemyIdleBob, enemyDissolving, enemyDissolveTimer / DISSOLVE_DURATION);
+    drawCharacterPanel(player, PLAYER_BOX_X, PLAYER_BOX_Y, true, playerHitFlash,
+                       playerLocalShake, playerAttacking, playerAttackProgress,
+                       playerIdleBob, playerDissolving, playerDissolveTimer / DISSOLVE_DURATION);
+
+    // Draw Grand Boss Health Bar if boss
+    if (currentEnemyIsBoss || currentEnemyIsMiniBoss) {
+        float ratio = enemy->getMaxHp() > 0 ? enemy->getHp() / static_cast<float>(enemy->getMaxHp()) : 0.f;
+        std::string phaseStr = (ratio > 0.65f) ? "[TACTICAL]" : (ratio > 0.35f) ? "[ENRAGED]" : "[DESPERATION]";
+        drawBossHealthBar(enemy, enemyDisplayHp, phaseStr);
+    }
+
+    // Draw Combat Spell & Hit Particles
+    combatParticles.draw(window);
+
+    // Floating text numbers
+    updateAndDrawFloatingTexts(dt);
+
+    // Low HP pulsing red vignette warning
+    if (player->getMaxHp() > 0 && (static_cast<float>(player->getHp()) / player->getMaxHp()) < 0.25f) {
+        drawLowHpVignette();
+    }
+
+    // Reset view for UI elements
+    updateViewport();
+
+    // Speed strip & Recent actions log
+    if (fontLoaded && !battle.getTurnOrder().empty()) {
+        std::string turnLine = "SPEED ORDER: ";
+        for (std::size_t i = 0; i < battle.getTurnOrder().size(); ++i) {
+            if (i) turnLine += "  >  ";
+            const Character* actor = battle.getTurnOrder()[i];
+            turnLine += actor->getName() + " (" + std::to_string(actor->getSpeed()) + ")";
+        }
+        sf::RectangleShape orderBand({345.f, 25.f});
+        orderBand.setPosition({20.f, 47.f});
+        orderBand.setFillColor(sf::Color(17, 25, 34, 225));
+        orderBand.setOutlineColor(sf::Color(116, 91, 62, 180));
+        orderBand.setOutlineThickness(1.f);
+        window.draw(orderBand);
+        sf::Text turnOrder(font, turnLine, 8);
+        turnOrder.setPosition({29.f, 55.f});
+        turnOrder.setFillColor(sf::Color(247, 211, 137));
+        window.draw(turnOrder);
+
+        const std::vector<ActionRecord> history = battle.getRecentActions();
+        if (!history.empty()) {
+            sf::RectangleShape logPanel({340.f, 88.f});
+            logPanel.setPosition({20.f, 78.f});
+            logPanel.setFillColor(sf::Color(18, 23, 31, 220));
+            logPanel.setOutlineColor(sf::Color(139, 111, 79));
+            logPanel.setOutlineThickness(1.f);
+            window.draw(logPanel);
+            sf::Text logTitle(font, "RECENT ACTIONS  [STACK]", 8);
+            logTitle.setPosition({32.f, 84.f});
+            logTitle.setFillColor(sf::Color(240, 199, 126));
+            window.draw(logTitle);
+            std::string lines;
+            const std::size_t count = std::min<std::size_t>(3, history.size());
+            for (std::size_t i = 0; i < count; ++i) {
+                const ActionRecord& action = history[i];
+                lines += action.actor + ": " + action.action;
+                if (action.damage > 0) lines += "  -" + std::to_string(action.damage) + " HP";
+                if (action.healing > 0) lines += "  +" + std::to_string(action.healing) + " HP";
+                if (i + 1 < count) lines += "\n";
+            }
+            sf::Text logText(font, lines, 8);
+            logText.setPosition({32.f, 103.f});
+            logText.setFillColor(sf::Color(219, 225, 232));
+            window.draw(logText);
+        }
+    }
+
+    // Bottom Action / Dialogue Box
+    sf::RectangleShape menuBox({static_cast<float>(layoutSize.x) - 40.f, 140.f});
+    menuBox.setPosition({20.f, static_cast<float>(layoutSize.y) - 160.f});
+    menuBox.setFillColor(sf::Color(17, 24, 32, 245));
+    menuBox.setOutlineColor(sf::Color(205, 157, 86));
+    menuBox.setOutlineThickness(2.f);
+    window.draw(menuBox);
+    sf::RectangleShape menuAccent({static_cast<float>(layoutSize.x) - 44.f, 3.f});
+    menuAccent.setPosition({22.f, static_cast<float>(layoutSize.y) - 22.f});
+    menuAccent.setFillColor(sf::Color(205, 157, 86));
+    window.draw(menuAccent);
+
+    if (fontLoaded) {
+        if (!statusText.empty()) {
+            sf::RectangleShape statusPanel({350.f, 32.f});
+            statusPanel.setPosition({16.f, 14.f});
+            statusPanel.setFillColor(sf::Color(16, 23, 31, 225));
+            statusPanel.setOutlineColor(sf::Color(142, 113, 73));
+            statusPanel.setOutlineThickness(1.f);
+            window.draw(statusPanel);
+            sf::Text status(font, statusText, 12);
+            status.setPosition({26.f, 24.f});
+            status.setFillColor(sf::Color(244, 228, 194));
+            window.draw(status);
+        }
+
+        if (messageText != displayedMessage) {
+            displayedMessage = messageText;
+            messageClock.restart();
+        }
+        constexpr float messageCharactersPerSecond = 20.f;
+        const std::size_t visibleCharacters = std::min(
+            messageText.size(), static_cast<std::size_t>(
+                messageClock.getElapsedTime().asSeconds() * messageCharactersPerSecond));
+        sf::Text message(font, messageText.substr(0, visibleCharacters), 22);
+        message.setPosition({40.f, static_cast<float>(layoutSize.y) - 140.f});
+        message.setFillColor(sf::Color::White);
+        window.draw(message);
+
+        if (skillMenuOpen) {
+            std::string skillLines;
+            int slot = 1;
+            for (const SkillNode* node : battle.getPlayer()->getSkillTree().getAllNodes()) {
+                if (!node->unlocked || slot > 4) continue;
+                skillLines += std::to_string(slot) + ": " + node->skillName +
+                    " (ID " + std::to_string(node->skillId) + ")\n";
+                ++slot;
+            }
+            if (skillLines.empty()) skillLines = "No skills unlocked\n";
+
+            sf::Text skillList(font, skillLines, 14);
+            skillList.setPosition({40.f, static_cast<float>(layoutSize.y) - 112.f});
+            skillList.setFillColor(sf::Color(220, 220, 220));
+            window.draw(skillList);
+
+            sf::Text menuHint(font, "1-4: Select skill    Esc: Back", 14);
+            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 25.f});
+            menuHint.setFillColor(sf::Color(180, 180, 180));
+            window.draw(menuHint);
+        } else if (battle.isBattleOver()) {
+            sf::Text menuHint(font, "Space: View result", 14);
+            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 60.f});
+            menuHint.setFillColor(sf::Color(220, 220, 220));
+            window.draw(menuHint);
+        } else if (itemMenuOpen) {
+            const Character* itemTarget = battle.getPlayer();
+            const int effectiveHeal = std::min(35, std::max(0, itemTarget->getMaxHp() - itemTarget->getHp()));
+            const int effectiveMana = std::min(25, std::max(0, itemTarget->getMaxMana() - itemTarget->getMana()));
+
+            const std::string itemDetails = battle.getPotionsRemaining() > 0
+                ? "BAG (" + std::to_string(battle.getPotionsRemaining()) + " REMAINING):  "
+                  "1: POTION (+" + std::to_string(effectiveHeal) + " HP)  "
+                  "2: ETHER (+" + std::to_string(effectiveMana) + " MP)  "
+                  "3: TONIC (CURE STATUS)"
+                : "NO ITEMS REMAINING";
+            sf::Text itemChoice(font, itemDetails, 11);
+            itemChoice.setPosition({40.f, static_cast<float>(layoutSize.y) - 112.f});
+            itemChoice.setFillColor(sf::Color(190, 235, 205));
+            window.draw(itemChoice);
+            sf::Text itemHint(font, "1: HEAL    2: MANA    3: PURIFY    ESC: BACK", 13);
+            itemHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 25.f});
+            itemHint.setFillColor(sf::Color(220, 220, 220));
+            window.draw(itemHint);
+        } else {
+            sf::Text menuHint(font, "1: Attack   2: Skill   3: Item   4: Defend   5: Inventory   6: Skill Tree", 14);
+            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 60.f});
+            menuHint.setFillColor(sf::Color(180, 180, 180));
+            window.draw(menuHint);
+        }
+        sf::Text fullScreenHint(font, "F11: FULLSCREEN", 9);
+        fullScreenHint.setPosition({static_cast<float>(layoutSize.x) - 155.f, 20.f});
+        fullScreenHint.setFillColor(sf::Color(205, 205, 215));
+        window.draw(fullScreenHint);
+    }
+
+    if (presentFrame) window.display();
+}
+
+void BattleRenderer::render(const Battle& battle, const std::string& messageText) {
+    renderBattle(battle, messageText, "", false);
+}
+
+void BattleRenderer::render(const GameController& game, const std::string& messageText,
+                            bool skillMenuOpen, bool inventoryOpen, bool skillTreeOpen,
+                            bool showVictory, bool showDefeat, bool itemMenuOpen) {
+    if (showVictory || showDefeat) {
+        const int result = showVictory ? 1 : 2;
+        if (lastResultSound != result) playResultSound(showVictory);
+        lastResultSound = result;
+        renderResultScreen(messageText, showVictory, !game.getGauntlet().isRunComplete(),
+                           game.getLastFightSummary());
+        return;
+    }
+
+    const Battle* battle = game.getCurrentBattle();
+    if (battle) {
+        lastResultSound = 0;
+        if (inventoryOpen) {
+            renderInventory(game, messageText);
+            return;
+        }
+        const Gauntlet& gauntlet = game.getGauntlet();
+        setCurrentFloor(gauntlet.getCurrentFightNumber());
+
+        if (skillTreeOpen) {
+            renderBattle(*battle, messageText,
+                "Fight " + std::to_string(gauntlet.getCurrentFightNumber()) +
+                " of 8    Skill points: " + std::to_string(gauntlet.getSkillPointsAvailable()), false, false);
+            // Draw the tree on top of the battle frame before presenting it.
+            sf::RectangleShape panel({static_cast<float>(layoutSize.x) - 80.f,
+                                      static_cast<float>(layoutSize.y) - 100.f});
+            panel.setPosition({40.f, 35.f});
+            panel.setFillColor(sf::Color(20, 20, 30, 245));
+            panel.setOutlineColor(sf::Color(200, 200, 220));
+            panel.setOutlineThickness(2.f);
+            window.draw(panel);
+            if (fontLoaded) {
+                const SkillTree& tree = gauntlet.getPlayerSkillTree();
+                const std::vector<SkillNode*> nodes = tree.getAllNodes();
+                const std::vector<std::string> matches = tree.autocompleteSkills(skillSearchQuery);
+                sf::Text heading(font, "SKILL TREE", 20);
+                heading.setPosition({60.f, 52.f});
+                heading.setFillColor(sf::Color(255, 215, 145));
+                window.draw(heading);
+
+                sf::Text points(font, std::to_string(gauntlet.getSkillPointsAvailable()) + " skill points available", 14);
+                points.setPosition({390.f, 59.f});
+                points.setFillColor(sf::Color(220, 220, 220));
+                window.draw(points);
+
+                sf::RectangleShape searchBox({680.f, 42.f});
+                searchBox.setPosition({60.f, 91.f});
+                searchBox.setFillColor(sf::Color(35, 39, 50));
+                searchBox.setOutlineColor(sf::Color(130, 160, 205));
+                searchBox.setOutlineThickness(1.f);
+                window.draw(searchBox);
+                const std::string searchValue = skillSearchQuery.empty() ? "type a skill prefix..." : skillSearchQuery;
+                sf::Text searchText(font, "TRIE SEARCH  >  " + searchValue, 14);
+                searchText.setPosition({74.f, 103.f});
+                searchText.setFillColor(skillSearchQuery.empty()
+                    ? sf::Color(170, 175, 190) : sf::Color(230, 240, 255));
+                window.draw(searchText);
+
+                sf::Text trieNote(font, "TRIE DEMO: filter by prefix here; this scales as the skill tree grows.", 9);
+                trieNote.setPosition({62.f, 137.f});
+                trieNote.setFillColor(sf::Color(173, 195, 218));
+                window.draw(trieNote);
+
+                int visibleSlot = 0;
+                float rowY = 150.f;
+                for (const SkillNode* node : nodes) {
+                    if (std::find(matches.begin(), matches.end(), node->skillName) == matches.end()) continue;
+                    ++visibleSlot;
+                    std::string state;
+                    sf::Color stateColor(155, 225, 165);
+                    if (tree.isUnlocked(node->skillId)) {
+                        state = "UNLOCKED";
+                    } else if (!tree.canUnlock(node->skillId)) {
+                        state = "LOCKED";
+                        stateColor = sf::Color(220, 165, 145);
+                    } else if (gauntlet.getSkillPointsAvailable() < node->pointCost) {
+                        state = "NEEDS " + std::to_string(node->pointCost - gauntlet.getSkillPointsAvailable()) + " MORE POINT(S)";
+                        stateColor = sf::Color(235, 205, 135);
+                    } else {
+                        state = "AVAILABLE";
+                    }
+
+                    sf::Text skillLine(font, std::to_string(visibleSlot) + ". " + node->skillName +
+                        "  |  COST " + std::to_string(node->pointCost) + "  |  " + state, 15);
+                    skillLine.setPosition({72.f, rowY});
+                    skillLine.setFillColor(stateColor);
+                    window.draw(skillLine);
+
+                    std::string requirements = "Requires: ";
+                    if (node->prerequisiteIds.empty()) {
+                        requirements += "none";
+                    } else {
+                        for (std::size_t p = 0; p < node->prerequisiteIds.size(); ++p) {
+                            if (p) requirements += ", ";
+                            const auto prerequisite = std::find_if(nodes.begin(), nodes.end(), [&](const SkillNode* candidate) {
+                                return candidate->skillId == node->prerequisiteIds[p];
+                            });
+                            requirements += prerequisite == nodes.end() ? "unknown" : (*prerequisite)->skillName;
+                        }
+                    }
+                    const std::vector<std::string> dependents = tree.getDependentSkillNames(node->skillId);
+                    requirements += "    |    Unlocks: ";
+                    if (dependents.empty()) requirements += "none";
+                    else {
+                        for (std::size_t d = 0; d < dependents.size(); ++d) {
+                            if (d) requirements += ", ";
+                            requirements += dependents[d];
+                        }
+                    }
+                    sf::Text graphLine(font, requirements, 12);
+                    graphLine.setPosition({92.f, rowY + 26.f});
+                    graphLine.setFillColor(sf::Color(205, 205, 215));
+                    window.draw(graphLine);
+
+                    rowY += 76.f;
+                }
+                if (visibleSlot == 0) {
+                    sf::Text noMatches(font, "No skills match. Backspace to edit your search.", 15);
+                    noMatches.setPosition({72.f, 155.f});
+                    noMatches.setFillColor(sf::Color(235, 190, 150));
+                    window.draw(noMatches);
+                }
+                sf::Text controls(font, "TYPE TO SEARCH  |  BACKSPACE: EDIT  |  1-4: UNLOCK  |  ESC: CLOSE  |  F11: FULLSCREEN", 10);
+                controls.setPosition({60.f, static_cast<float>(layoutSize.y) - 83.f});
+                controls.setFillColor(sf::Color(190, 200, 215));
+                window.draw(controls);
+            }
+            window.display();
+            return;
+        }
+        const std::string status = "FIGHT " + std::to_string(gauntlet.getCurrentFightNumber()) +
+            "/8   SKILL PTS: " + std::to_string(gauntlet.getSkillPointsAvailable());
+        renderBattle(*battle, messageText, status, skillMenuOpen, true, itemMenuOpen);
+    } else {
+        if (lastResultSound != 3) playResultSound(true);
+        lastResultSound = 3;
+        renderRunComplete(messageText, game.getLastFightSummary());
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  INVENTORY / LOOT / RESULT SCREENS
+// ═══════════════════════════════════════════════════════════════════════════
+
+void BattleRenderer::renderInventory(const GameController& game, const std::string& messageText) {
+    const Gauntlet& gauntlet = game.getGauntlet();
+    const std::vector<LootItem>& inventory = gauntlet.getLoot().getInventory();
+    const std::vector<LootItem> loadout =
+        gauntlet.getLoot().computeBestLoadout(gauntlet.getCarryCapacity());
+    const Battle* battle = game.getCurrentBattle();
+
+    window.clear(sf::Color(20, 35, 30));
+    sf::RectangleShape panel({static_cast<float>(layoutSize.x) - 40.f,
+                              static_cast<float>(layoutSize.y) - 40.f});
+    panel.setPosition({20.f, 20.f});
+    panel.setFillColor(sf::Color(20, 20, 30));
+    panel.setOutlineColor(sf::Color::White);
+    panel.setOutlineThickness(2.f);
+    window.draw(panel);
+
+    if (fontLoaded) {
+        sf::Text title(font, "YOUR GEAR", 21);
+        title.setPosition({40.f, 32.f});
+        title.setFillColor(sf::Color(255, 220, 157));
+        window.draw(title);
+
+        std::string status = "Items you find are stored here. The best-fitting gear is equipped automatically.";
+        if (battle) {
+            status += " Current stats: ATK " + std::to_string(battle->getPlayer()->getAttackPower()) +
+                " / DEF " + std::to_string(battle->getPlayer()->getDefense());
+        }
+        sf::Text statusText(font, status, 10);
+        statusText.setPosition({40.f, 67.f});
+        statusText.setFillColor(sf::Color(205, 210, 215));
+        window.draw(statusText);
+
+        const LootSystem& loot = gauntlet.getLoot();
+        const std::string collectionStatus = "COLLECTED " + std::to_string(loot.getCollectionCount()) + "/" +
+            std::to_string(loot.getCatalogSize()) + "   |   BLOOM POSITIVES " +
+            std::to_string(loot.getBloomPositiveChecks()) + "   |   REPEATS FILTERED " +
+            std::to_string(loot.getRepeatDropsFiltered());
+        sf::Text collectionText(font, collectionStatus, 11);
+        collectionText.setPosition({40.f, 94.f});
+        collectionText.setFillColor(sf::Color(225, 205, 155));
+        window.draw(collectionText);
+        sf::Text bloomNote(font, "Bloom is a fast pre-check; the exact set confirms skips. False positives passed: " +
+            std::to_string(loot.getBloomFalsePositives()), 8);
+        bloomNote.setPosition({40.f, 111.f});
+        bloomNote.setFillColor(sf::Color(170, 195, 177));
+        window.draw(bloomNote);
+
+        const float panelY = 126.f;
+        const float panelHeight = 390.f;
+        sf::RectangleShape ownedPanel({360.f, panelHeight});
+        ownedPanel.setPosition({35.f, panelY});
+        ownedPanel.setFillColor(sf::Color(28, 37, 47));
+        ownedPanel.setOutlineColor(sf::Color(95, 135, 165));
+        ownedPanel.setOutlineThickness(2.f);
+        window.draw(ownedPanel);
+        sf::RectangleShape equippedPanel({370.f, panelHeight});
+        equippedPanel.setPosition({405.f, panelY});
+        equippedPanel.setFillColor(sf::Color(29, 42, 36));
+        equippedPanel.setOutlineColor(sf::Color(115, 160, 120));
+        equippedPanel.setOutlineThickness(2.f);
+        window.draw(equippedPanel);
+
+        sf::Text inventoryTitle(font, "OWNED ITEMS", 15);
+        inventoryTitle.setPosition({52.f, 138.f});
+        inventoryTitle.setFillColor(sf::Color(155, 215, 245));
+        window.draw(inventoryTitle);
+        sf::Text ownedLegend(font, "WT=WEIGHT   ATK=ATTACK   DEF=DEFENSE", 9);
+        ownedLegend.setPosition({52.f, 158.f});
+        ownedLegend.setFillColor(sf::Color(165, 180, 195));
+        window.draw(ownedLegend);
+        sf::Text loadoutTitle(font, "AUTO-EQUIPPED", 15);
+        loadoutTitle.setPosition({423.f, 138.f});
+        loadoutTitle.setFillColor(sf::Color(175, 235, 165));
+        window.draw(loadoutTitle);
+        sf::Text loadoutLegend(font, "WT=WEIGHT   ATK=ATTACK   DEF=DEFENSE", 9);
+        loadoutLegend.setPosition({423.f, 158.f});
+        loadoutLegend.setFillColor(sf::Color(165, 190, 165));
+        window.draw(loadoutLegend);
+
+        int loadoutWeight = 0;
+        int loadoutAttack = 0;
+        int loadoutDefense = 0;
+        int loadoutScore = 0;
+        for (const LootItem& item : loadout) {
+            loadoutWeight += item.weight;
+            loadoutAttack += item.attackBonus;
+            loadoutDefense += item.defenseBonus;
+            loadoutScore += item.value();
+        }
+
+        if (inventory.empty()) {
+            sf::Text emptyText(font, "Win fights to find gear.", 11);
+            emptyText.setPosition({52.f, 184.f});
+            emptyText.setFillColor(sf::Color(195, 200, 205));
+            window.draw(emptyText);
+        }
+        float itemY = 178.f;
+        for (const LootItem& item : inventory) {
+            const bool equipped = std::find_if(loadout.begin(), loadout.end(), [&](const LootItem& selected) {
+                return selected.id == item.id;
+            }) != loadout.end();
+            sf::RectangleShape itemRow({326.f, 22.f});
+            itemRow.setPosition({50.f, itemY});
+            itemRow.setFillColor(equipped ? sf::Color(42, 78, 66) : sf::Color(37, 44, 54));
+            window.draw(itemRow);
+            const std::string itemLine = std::string(equipped ? "* " : "  ") + item.name +
+                "  WT:" + std::to_string(item.weight) + "  ATK:" + signedBonus(item.attackBonus) +
+                "  DEF:" + signedBonus(item.defenseBonus);
+            sf::Text itemText(font, itemLine, 10);
+            itemText.setPosition({57.f, itemY + 5.f});
+            itemText.setFillColor(equipped ? sf::Color(225, 250, 225) : sf::Color(210, 215, 220));
+            window.draw(itemText);
+            itemY += 24.f;
+        }
+
+        sf::Text ownedKey(font, "* Included in auto loadout", 9);
+        ownedKey.setPosition({52.f, panelY + panelHeight - 23.f});
+        ownedKey.setFillColor(sf::Color(185, 210, 195));
+        window.draw(ownedKey);
+
+        float loadoutY = 178.f;
+        if (loadout.empty()) {
+            sf::Text emptyText(font, "No gear fits yet.", 11);
+            emptyText.setPosition({423.f, loadoutY});
+            emptyText.setFillColor(sf::Color(195, 200, 205));
+            window.draw(emptyText);
+        }
+        for (const LootItem& item : loadout) {
+            sf::RectangleShape itemRow({336.f, 25.f});
+            itemRow.setPosition({420.f, loadoutY});
+            itemRow.setFillColor(sf::Color(42, 67, 48));
+            window.draw(itemRow);
+            const std::string itemLine = item.name + "  W" + std::to_string(item.weight) +
+                "  WT:" + std::to_string(item.weight) + "  ATK:" + signedBonus(item.attackBonus) +
+                "  DEF:" + signedBonus(item.defenseBonus);
+            sf::Text itemText(font, itemLine, 10);
+            itemText.setPosition({427.f, loadoutY + 5.f});
+            itemText.setFillColor(sf::Color(230, 245, 225));
+            window.draw(itemText);
+            loadoutY += 28.f;
+        }
+
+        sf::RectangleShape summaryPanel({336.f, 102.f});
+        summaryPanel.setPosition({420.f, panelY + panelHeight - 116.f});
+        summaryPanel.setFillColor(sf::Color(22, 34, 28));
+        summaryPanel.setOutlineColor(sf::Color(75, 115, 80));
+        summaryPanel.setOutlineThickness(1.f);
+        window.draw(summaryPanel);
+        const float summaryY = panelY + panelHeight - 105.f;
+        sf::Text capacityText(font, "CAPACITY  " + std::to_string(loadoutWeight) + " / " +
+            std::to_string(gauntlet.getCarryCapacity()), 12);
+        capacityText.setPosition({433.f, summaryY});
+        capacityText.setFillColor(sf::Color::White);
+        window.draw(capacityText);
+        sf::Text bonusText(font, "BONUSES  ATK " + signedBonus(loadoutAttack) + "  DEF " +
+            signedBonus(loadoutDefense), 11);
+        bonusText.setPosition({433.f, summaryY + 25.f});
+        bonusText.setFillColor(sf::Color(215, 230, 210));
+        window.draw(bonusText);
+        sf::Text scoreText(font, "GEAR SCORE " + std::to_string(loadoutScore) +
+            "  (3 x ATK + 2 x DEF)", 10);
+        scoreText.setPosition({433.f, summaryY + 48.f});
+        scoreText.setFillColor(sf::Color(235, 210, 150));
+        window.draw(scoreText);
+
+        sf::Text footer(font, "Esc: Return to battle    F11: Fullscreen", 11);
+        footer.setPosition({40.f, static_cast<float>(layoutSize.y) - 55.f});
+        footer.setFillColor(sf::Color(180, 180, 180));
+        window.draw(footer);
+    }
+
+    window.display();
+}
+
+void BattleRenderer::renderResultScreen(const std::string& messageText, bool playerWon,
+                                        bool canChangeClass,
+                                        const FightSummary& summary) {
+    const sf::Color accent = playerWon ? sf::Color(115, 220, 145) : sf::Color(235, 115, 105);
+    window.clear(playerWon ? sf::Color(18, 42, 30) : sf::Color(48, 22, 25));
+
+    sf::RectangleShape panel({static_cast<float>(layoutSize.x) - 100.f, 350.f});
+    panel.setPosition({50.f, (static_cast<float>(layoutSize.y) - 350.f) / 2.f});
+    panel.setFillColor(sf::Color(20, 20, 30));
+    panel.setOutlineColor(accent);
+    panel.setOutlineThickness(3.f);
+    window.draw(panel);
+
+    if (fontLoaded) {
+        sf::Text title(font, playerWon ? "VICTORY" : "DEFEAT", 28);
+        title.setPosition({(static_cast<float>(layoutSize.x) - title.getLocalBounds().size.x) / 2.f, 190.f});
+        title.setFillColor(accent);
+        window.draw(title);
+
+        std::vector<std::string> messageLines;
+        std::istringstream messageWords(messageText);
+        std::string word;
+        std::string line;
+        while (messageWords >> word) {
+            const std::string candidate = line.empty() ? word : line + " " + word;
+            sf::Text measured(font, candidate, 10);
+            if (!line.empty() && measured.getLocalBounds().size.x > 650.f) {
+                messageLines.push_back(line);
+                line = word;
+            } else {
+                line = candidate;
+            }
+        }
+        if (!line.empty()) messageLines.push_back(line);
+        float messageY = 254.f;
+        for (const std::string& messageLine : messageLines) {
+            sf::Text message(font, messageLine, 10);
+            message.setPosition({75.f, messageY});
+            message.setFillColor(sf::Color(230, 230, 230));
+            window.draw(message);
+            messageY += 19.f;
+        }
+
+        const std::string summaryLine = "DAMAGE DEALT " + std::to_string(summary.damageDealt) +
+            "    TAKEN " + std::to_string(summary.damageTaken) +
+            "    DIRECT HEAL " + std::to_string(summary.healingReceived) +
+            "    ITEMS " + std::to_string(summary.itemsUsed);
+        sf::Text fightStats(font, summaryLine, 9);
+        fightStats.setPosition({75.f, 322.f});
+        fightStats.setFillColor(sf::Color(226, 207, 168));
+        window.draw(fightStats);
+
+        if (playerWon && canChangeClass) {
+            sf::Text classHint(font, "1 Samurai  2 Psychic  3 Archer  4 Healer", 10);
+            classHint.setPosition({75.f, 355.f});
+            classHint.setFillColor(sf::Color(210, 210, 220));
+            window.draw(classHint);
+        }
+        std::string unlockedSkills = "SKILLS UNLOCKED: ";
+        if (summary.skillsUnlocked.empty()) unlockedSkills += "NONE";
+        else {
+            for (std::size_t i = 0; i < summary.skillsUnlocked.size(); ++i) {
+                if (i) unlockedSkills += ", ";
+                unlockedSkills += summary.skillsUnlocked[i];
+            }
+        }
+        sf::Text skillStats(font, unlockedSkills, 8);
+        skillStats.setPosition({75.f, 376.f});
+        skillStats.setFillColor(sf::Color(191, 218, 198));
+        window.draw(skillStats);
+
+        sf::RectangleShape continueButton({360.f, 42.f});
+        continueButton.setPosition({(static_cast<float>(layoutSize.x) - 360.f) / 2.f, 405.f});
+        continueButton.setFillColor(sf::Color(40, 75, 66));
+        continueButton.setOutlineColor(accent);
+        continueButton.setOutlineThickness(2.f);
+        window.draw(continueButton);
+
+        const std::string transition = playerWon
+            ? "PRESS SPACE: NEXT FIGHT"
+            : "PRESS SPACE: RETRY FIGHT";
+        sf::Text footer(font, transition, 10);
+        footer.setPosition({(static_cast<float>(layoutSize.x) - footer.getLocalBounds().size.x) / 2.f,
+                            421.f});
+        footer.setFillColor(sf::Color::White);
+        window.draw(footer);
+    }
+
+    window.display();
+}
+
+void BattleRenderer::renderRunComplete(const std::string& messageText, const FightSummary& summary) {
+    window.clear(sf::Color(20, 35, 30));
+
+    sf::RectangleShape panel({static_cast<float>(layoutSize.x) - 80.f, 250.f});
+    panel.setPosition({40.f, (static_cast<float>(layoutSize.y) - 250.f) / 2.f});
+    panel.setFillColor(sf::Color(20, 20, 30));
+    panel.setOutlineColor(sf::Color::White);
+    panel.setOutlineThickness(2.f);
+    window.draw(panel);
+
+    if (fontLoaded) {
+        sf::Text title(font, "RUN COMPLETE", 24);
+        title.setPosition({220.f, 220.f});
+        title.setFillColor(sf::Color::White);
+        window.draw(title);
+
+        sf::Text message(font, messageText, 11);
+        message.setPosition({70.f, 285.f});
+        message.setFillColor(sf::Color(210, 210, 210));
+        window.draw(message);
+        sf::Text stats(font, "FINAL FIGHT  |  DEALT " + std::to_string(summary.damageDealt) +
+            "  TAKEN " + std::to_string(summary.damageTaken) +
+            "  HEAL " + std::to_string(summary.healingReceived) +
+            "  ITEMS " + std::to_string(summary.itemsUsed), 9);
+        stats.setPosition({70.f, 340.f});
+        stats.setFillColor(sf::Color(226, 207, 168));
+        window.draw(stats);
+        std::string unlockedSkills = "SKILLS UNLOCKED: ";
+        if (summary.skillsUnlocked.empty()) unlockedSkills += "NONE";
+        else {
+            for (std::size_t i = 0; i < summary.skillsUnlocked.size(); ++i) {
+                if (i) unlockedSkills += ", ";
+                unlockedSkills += summary.skillsUnlocked[i];
+            }
+        }
+        sf::Text skillStats(font, unlockedSkills, 9);
+        skillStats.setPosition({70.f, 365.f});
+        skillStats.setFillColor(sf::Color(191, 218, 198));
+        window.draw(skillStats);
+    }
+
+    window.display();
+}
+
+void BattleRenderer::renderTutorial() {
+    window.clear(sf::Color(12, 20, 29));
+    sf::RectangleShape frame({static_cast<float>(layoutSize.x) - 64.f,
+                              static_cast<float>(layoutSize.y) - 64.f});
+    frame.setPosition({32.f, 32.f});
+    frame.setFillColor(sf::Color(25, 31, 40));
+    frame.setOutlineColor(sf::Color(205, 157, 86));
+    frame.setOutlineThickness(2.f);
+    window.draw(frame);
+    sf::RectangleShape accent({static_cast<float>(layoutSize.x) - 68.f, 4.f});
+    accent.setPosition({34.f, 34.f});
+    accent.setFillColor(sf::Color(239, 185, 98));
+    window.draw(accent);
+    if (fontLoaded) {
+        sf::Text title(font, "FIRST BATTLE FIELD GUIDE", 21);
+        title.setPosition({70.f, 59.f});
+        title.setFillColor(sf::Color(255, 218, 157));
+        window.draw(title);
+        const std::array<std::string, 6> topics = {
+            "01  YOUR TURN  |  1 Attack, 2 Skills, 3 Items, 4 Defend.",
+            "02  SPEED ORDER  |  Faster fighter acts first; see the strip.",
+            "03  ACTION LOG  |  Recent actions show damage and healing.",
+            "04  POTION  |  Review HP restored; 1 confirms, Esc cancels.",
+            "05  GEAR + TREE  |  5 Gear, 6 Skill Tree with Trie prefix search.",
+            "06  COURSE DSA  |  Bloom pre-check, then exact repeat confirmation."
+        };
+        float y = 128.f;
+        for (std::size_t i = 0; i < topics.size(); ++i) {
+            sf::RectangleShape row({static_cast<float>(layoutSize.x) - 132.f, 48.f});
+            row.setPosition({66.f, y - 7.f});
+            row.setFillColor(i % 2 == 0 ? sf::Color(34, 45, 55) : sf::Color(29, 39, 49));
+            window.draw(row);
+            sf::Text topic(font, topics[i], 10);
+            topic.setPosition({80.f, y + 7.f});
+            topic.setFillColor(sf::Color(225, 231, 236));
+            window.draw(topic);
+            y += 59.f;
+        }
+        sf::Text footer(font, "PRESS SPACE TO START THE GAUNTLET  |  ESC TO SKIP  |  F11 FULLSCREEN", 9);
+        footer.setPosition({69.f, static_cast<float>(layoutSize.y) - 68.f});
+        footer.setFillColor(sf::Color(239, 199, 129));
+        window.draw(footer);
+    }
+    window.display();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  MAIN MENU, LEADERBOARD, HELP, MAP & INPUT
+// ═══════════════════════════════════════════════════════════════════════════
 
 FrontendChoice BattleRenderer::showMainMenu(bool hasSavedGame) {
     enum class Screen { MAIN, CLASSES, HELP, LEADERBOARD };
@@ -759,7 +2577,6 @@ void BattleRenderer::drawBranchingMapGraph(const GameController& game) {
         {611.f, 185.f}, {611.f, 315.f},
         {689.f, 250.f}}};
 
-    // Calculate Dijkstra lowest-risk path from current node to final boss (node 16)
     auto dijkstraRes = bMap.dijkstraSafestPath(currentNodeId, 16);
     const auto& dijkstraPath = dijkstraRes.second;
     std::set<std::pair<int, int>> dijkstraEdges;
@@ -804,7 +2621,6 @@ void BattleRenderer::drawBranchingMapGraph(const GameController& game) {
         const sf::Vector2f pos = nodePos[node.id];
         const float radius = (node.type == RoomType::FINAL_BOSS || node.type == RoomType::MINI_BOSS) ? 17.f : 14.f;
 
-        // Player current room highlight
         if (node.id == currentNodeId) {
             sf::CircleShape glow(radius + 6.f);
             glow.setOrigin({radius + 6.f, radius + 6.f});
@@ -847,7 +2663,6 @@ void BattleRenderer::drawBranchingMapGraph(const GameController& game) {
         circle.setOutlineThickness(1.5f);
         window.draw(circle);
 
-        // Node label
         std::string label = "B";
         if (node.type == RoomType::START) label = "S";
         else if (node.type == RoomType::REST) label = "R";
@@ -860,11 +2675,9 @@ void BattleRenderer::drawBranchingMapGraph(const GameController& game) {
         drawMenuText("W:" + std::to_string(node.dangerWeight), 9, pos.x - 10.f, pos.y + radius + 2.f, sf::Color(180, 170, 150));
     }
 
-    // Legend line
     drawMenuText("[S] Start  [B] Battle  [E] Elite  [R] Rest  [?] Mystery  [MB] Mini-Boss  [BOSS] Final Boss  |  -- Dijkstra Path",
                  10, 35.f, 442.f, sf::Color(220, 210, 185));
 
-    // Bottom info panel
     sf::RectangleShape promptPanel({width - 50.f, 105.f});
     promptPanel.setPosition({25.f, 475.f});
     promptPanel.setFillColor(sf::Color(20, 20, 27, 245));
@@ -1106,973 +2919,4 @@ BattleInput BattleRenderer::pollGameInput(bool skillMenuOpen, bool inventoryOpen
         }
     }
     return input;
-}
-
-void BattleRenderer::drawBackground() {
-    const sf::Vector2u size = layoutSize;
-    const float width = static_cast<float>(size.x);
-    const float height = static_cast<float>(size.y);
-
-    if (backgroundLayersLoaded) {
-        for (const sf::Texture& texture : backgroundLayers) {
-            const sf::Vector2u textureSize = texture.getSize();
-            const float scale = std::max(width / static_cast<float>(textureSize.x),
-                                         height / static_cast<float>(textureSize.y));
-            sf::Sprite layer(texture);
-            layer.setScale({scale, scale});
-            layer.setPosition({(width - textureSize.x * scale) / 2.f,
-                               (height - textureSize.y * scale) / 2.f});
-            window.draw(layer);
-        }
-        return;
-    }
-
-    const float horizon = height * 0.69f;
-
-    sf::RectangleShape sky({width, height});
-    sky.setFillColor(sf::Color(115, 177, 207));
-    window.draw(sky);
-
-    sf::CircleShape sun(34.f);
-    sun.setPosition({width * 0.72f, 42.f});
-    sun.setFillColor(sf::Color(255, 225, 151, 220));
-    window.draw(sun);
-
-    // Distant layered hills give the arena depth while keeping silhouettes clear.
-    sf::ConvexShape farHill;
-    farHill.setPointCount(5);
-    farHill.setPoint(0, {0.f, horizon});
-    farHill.setPoint(1, {width * 0.21f, horizon - 94.f});
-    farHill.setPoint(2, {width * 0.42f, horizon});
-    farHill.setPoint(3, {width * 0.73f, horizon - 68.f});
-    farHill.setPoint(4, {width, horizon});
-    farHill.setFillColor(sf::Color(93, 151, 155));
-    window.draw(farHill);
-
-    sf::RectangleShape ground({width, height - horizon});
-    ground.setPosition({0.f, horizon});
-    ground.setFillColor(sf::Color(102, 157, 91));
-    window.draw(ground);
-
-    sf::RectangleShape arena({width * 0.92f, 70.f});
-    arena.setPosition({width * 0.04f, horizon - 16.f});
-    arena.setFillColor(sf::Color(133, 181, 112));
-    arena.setOutlineColor(sf::Color(84, 132, 79));
-    arena.setOutlineThickness(3.f);
-    window.draw(arena);
-
-    sf::RectangleShape horizonLine({width, 3.f});
-    horizonLine.setPosition({0.f, horizon});
-    horizonLine.setFillColor(sf::Color(222, 211, 157, 180));
-    window.draw(horizonLine);
-}
-
-void BattleRenderer::drawHealthBar(float x, float y, float currentHp, float displayHp, int maxHp) {
-    sf::RectangleShape background({BAR_WIDTH, BAR_HEIGHT});
-    background.setPosition({x, y});
-    background.setFillColor(sf::Color(24, 34, 36));
-    window.draw(background);
-
-    float currentRatio = maxHp > 0 ? currentHp / static_cast<float>(maxHp) : 0.f;
-    float displayRatio = maxHp > 0 ? displayHp / static_cast<float>(maxHp) : 0.f;
-    currentRatio = std::clamp(currentRatio, 0.f, 1.f);
-    displayRatio = std::clamp(displayRatio, 0.f, 1.f);
-
-    if (displayRatio > currentRatio) {
-        sf::RectangleShape trail({BAR_WIDTH * displayRatio, BAR_HEIGHT});
-        trail.setPosition({x, y});
-        trail.setFillColor(sf::Color(235, 95, 75));
-        window.draw(trail);
-    }
-
-    sf::Color hpColor(74, 207, 107);
-    if (currentRatio < 0.25f) hpColor = sf::Color(220, 60, 60);
-    else if (currentRatio < 0.50f) hpColor = sf::Color(235, 195, 50);
-
-    const float fillRatio = std::min(currentRatio, displayRatio);
-    sf::RectangleShape fill({BAR_WIDTH * fillRatio, BAR_HEIGHT});
-    fill.setPosition({x, y});
-    fill.setFillColor(hpColor);
-    window.draw(fill);
-
-    sf::RectangleShape border({BAR_WIDTH, BAR_HEIGHT});
-    border.setPosition({x, y});
-    border.setFillColor(sf::Color::Transparent);
-    border.setOutlineColor(sf::Color(227, 239, 228));
-    border.setOutlineThickness(1.f);
-    window.draw(border);
-}
-
-void BattleRenderer::drawManaBar(float x, float y, float currentMana, float displayMana, int maxMana) {
-    const float barHeight = BAR_HEIGHT * 0.78f;
-    sf::RectangleShape background({BAR_WIDTH, barHeight});
-    background.setPosition({x, y});
-    background.setFillColor(sf::Color(24, 34, 48));
-    window.draw(background);
-
-    float currentRatio = maxMana > 0 ? currentMana / static_cast<float>(maxMana) : 0.f;
-    float displayRatio = maxMana > 0 ? displayMana / static_cast<float>(maxMana) : 0.f;
-    currentRatio = std::clamp(currentRatio, 0.f, 1.f);
-    displayRatio = std::clamp(displayRatio, 0.f, 1.f);
-
-    if (displayRatio > currentRatio) {
-        sf::RectangleShape trail({BAR_WIDTH * displayRatio, barHeight});
-        trail.setPosition({x, y});
-        trail.setFillColor(sf::Color(140, 160, 230));
-        window.draw(trail);
-    }
-
-    const float fillRatio = std::min(currentRatio, displayRatio);
-    sf::RectangleShape fill({BAR_WIDTH * fillRatio, barHeight});
-    fill.setPosition({x, y});
-    fill.setFillColor(sf::Color(70, 130, 220));
-    window.draw(fill);
-
-    sf::RectangleShape border({BAR_WIDTH, barHeight});
-    border.setPosition({x, y});
-    border.setFillColor(sf::Color::Transparent);
-    border.setOutlineColor(sf::Color(207, 225, 255));
-    border.setOutlineThickness(1.f);
-    window.draw(border);
-}
-
-void BattleRenderer::drawCharacterPanel(Character* character, float x, float y, bool isPlayer,
-                                        bool hitFlash, float shakeOffset,
-                                        bool isAttacking, float attackProgress) {
-    float lungeX = 0.f;
-    float lungeY = 0.f;
-    if (isAttacking) {
-        const float lungeProgress = std::sin(attackProgress * 3.14159f);
-        if (isPlayer) {
-            lungeX = lungeProgress * 36.f;
-            lungeY = -lungeProgress * 16.f;
-        } else {
-            lungeX = -lungeProgress * 36.f;
-            lungeY = lungeProgress * 16.f;
-        }
-    }
-
-    const float spriteX = x + shakeOffset + lungeX;
-    const float spriteY = y + lungeY;
-    ClassType type = character->getClassType();
-
-    const sf::Texture* chosenTexture = nullptr;
-    if (isAttacking) {
-        auto atkIt = attackTextures.find(type);
-        if (atkIt != attackTextures.end()) chosenTexture = &atkIt->second;
-    }
-    if (!chosenTexture) {
-        const auto& textureMap = isPlayer ? backTextures : frontTextures;
-        auto it = textureMap.find(type);
-        if (it != textureMap.end()) chosenTexture = &it->second;
-    }
-
-    if (chosenTexture) {
-        sf::Sprite sprite(*chosenTexture);
-        sf::Vector2u texSize = chosenTexture->getSize();
-        float scale = SPRITE_SIZE / static_cast<float>(std::max(texSize.x, texSize.y));
-        sprite.setScale({scale, scale});
-        sprite.setPosition({spriteX, spriteY});
-        window.draw(sprite);
-    } else {
-        sf::RectangleShape placeholder({80.f, 100.f});
-        placeholder.setPosition({spriteX + 25.f, spriteY + 25.f});
-
-        sf::Color color;
-        switch (type) {
-            case ClassType::SAMURAI: color = sf::Color(160, 90, 60);  break;
-            case ClassType::PYSCHIC: color = sf::Color(160, 90, 200); break;
-            case ClassType::ARCHER:  color = sf::Color(90, 160, 90);  break;
-            case ClassType::HEALER:  color = sf::Color(220, 200, 130); break;
-        }
-        placeholder.setFillColor(color);
-        window.draw(placeholder);
-    }
-
-    if (hitFlash) {
-        sf::RectangleShape flash({SPRITE_SIZE, SPRITE_SIZE});
-        flash.setPosition({spriteX, spriteY});
-        flash.setFillColor(sf::Color(255, 255, 255, 105));
-        window.draw(flash);
-    }
-
-    const float cardX = isPlayer ? 235.f : 385.f;
-    const float cardY = isPlayer ? 283.f : 28.f;
-    sf::RectangleShape cardShadow({350.f, 94.f});
-    cardShadow.setPosition({cardX + 5.f, cardY + 5.f});
-    cardShadow.setFillColor(sf::Color(0, 0, 0, 130));
-    window.draw(cardShadow);
-    sf::RectangleShape card({350.f, 94.f});
-    card.setPosition({cardX, cardY});
-    card.setFillColor(isPlayer ? sf::Color(20, 42, 49, 238) : sf::Color(48, 37, 31, 238));
-    card.setOutlineColor(isPlayer ? sf::Color(99, 191, 177) : sf::Color(228, 164, 96));
-    card.setOutlineThickness(2.5f);
-    window.draw(card);
-
-    if (fontLoaded) {
-        sf::Text nameText(font, character->getName() + "  Lv." + std::to_string(character->getLevel()), 17);
-        nameText.setPosition({cardX + 10.f, cardY + 8.f});
-        nameText.setFillColor(sf::Color(255, 245, 207));
-        window.draw(nameText);
-
-        sf::Text hpLabel(font, "HP", 13);
-        hpLabel.setPosition({cardX + 11.f, cardY + 37.f});
-        hpLabel.setFillColor(sf::Color(237, 245, 231));
-        window.draw(hpLabel);
-        sf::Text hpValue(font, std::to_string(character->getHp()) + "/" +
-                         std::to_string(character->getMaxHp()), 12);
-        hpValue.setPosition({cardX + 225.f, cardY + 37.f});
-        hpValue.setFillColor(sf::Color::White);
-        window.draw(hpValue);
-
-        sf::Text mpLabel(font, "MP", 13);
-        mpLabel.setPosition({cardX + 11.f, cardY + 63.f});
-        mpLabel.setFillColor(sf::Color(220, 232, 255));
-        window.draw(mpLabel);
-        sf::Text mpValue(font, std::to_string(character->getMana()) + "/" +
-                         std::to_string(character->getMaxMana()), 12);
-        mpValue.setPosition({cardX + 225.f, cardY + 63.f});
-        mpValue.setFillColor(sf::Color::White);
-        window.draw(mpValue);
-    }
-
-    const float curHp = static_cast<float>(character->getHp());
-    const float dispHp = isPlayer ? playerDisplayHp : enemyDisplayHp;
-    const float curMp = static_cast<float>(character->getMana());
-    const float dispMp = isPlayer ? playerDisplayMana : enemyDisplayMana;
-    drawHealthBar(cardX + 42.f, cardY + 35.f, curHp, dispHp >= 0.f ? dispHp : curHp, character->getMaxHp());
-    drawManaBar(cardX + 42.f, cardY + 62.f, curMp, dispMp >= 0.f ? dispMp : curMp, character->getMaxMana());
-}
-
-void BattleRenderer::render(const Battle& battle, const std::string& messageText) {
-    renderBattle(battle, messageText, "", false);
-}
-
-void BattleRenderer::render(const GameController& game, const std::string& messageText,
-                            bool skillMenuOpen, bool inventoryOpen, bool skillTreeOpen,
-                            bool showVictory, bool showDefeat, bool itemMenuOpen) {
-    if (showVictory || showDefeat) {
-        const int result = showVictory ? 1 : 2;
-        if (lastResultSound != result) playResultSound(showVictory);
-        lastResultSound = result;
-        renderResultScreen(messageText, showVictory, !game.getGauntlet().isRunComplete(),
-                           game.getLastFightSummary());
-        return;
-    }
-
-    const Battle* battle = game.getCurrentBattle();
-    if (battle) {
-        lastResultSound = 0;
-        if (inventoryOpen) {
-            renderInventory(game, messageText);
-            return;
-        }
-        const Gauntlet& gauntlet = game.getGauntlet();
-        if (skillTreeOpen) {
-            renderBattle(*battle, messageText,
-                "Fight " + std::to_string(gauntlet.getCurrentFightNumber()) +
-                " of 8    Skill points: " + std::to_string(gauntlet.getSkillPointsAvailable()), false, false);
-            // Draw the tree on top of the battle frame before presenting it.
-            sf::RectangleShape panel({static_cast<float>(layoutSize.x) - 80.f,
-                                      static_cast<float>(layoutSize.y) - 100.f});
-            panel.setPosition({40.f, 35.f});
-            panel.setFillColor(sf::Color(20, 20, 30, 245));
-            panel.setOutlineColor(sf::Color(200, 200, 220));
-            panel.setOutlineThickness(2.f);
-            window.draw(panel);
-            if (fontLoaded) {
-                const SkillTree& tree = gauntlet.getPlayerSkillTree();
-                const std::vector<SkillNode*> nodes = tree.getAllNodes();
-                const std::vector<std::string> matches = tree.autocompleteSkills(skillSearchQuery);
-                sf::Text heading(font, "SKILL TREE", 20);
-                heading.setPosition({60.f, 52.f});
-                heading.setFillColor(sf::Color(255, 215, 145));
-                window.draw(heading);
-
-                sf::Text points(font, std::to_string(gauntlet.getSkillPointsAvailable()) + " skill points available", 14);
-                points.setPosition({390.f, 59.f});
-                points.setFillColor(sf::Color(220, 220, 220));
-                window.draw(points);
-
-                sf::RectangleShape searchBox({680.f, 42.f});
-                searchBox.setPosition({60.f, 91.f});
-                searchBox.setFillColor(sf::Color(35, 39, 50));
-                searchBox.setOutlineColor(sf::Color(130, 160, 205));
-                searchBox.setOutlineThickness(1.f);
-                window.draw(searchBox);
-                const std::string searchValue = skillSearchQuery.empty() ? "type a skill prefix..." : skillSearchQuery;
-                sf::Text searchText(font, "TRIE SEARCH  >  " + searchValue, 14);
-                searchText.setPosition({74.f, 103.f});
-                searchText.setFillColor(skillSearchQuery.empty()
-                    ? sf::Color(170, 175, 190) : sf::Color(230, 240, 255));
-                window.draw(searchText);
-
-                sf::Text trieNote(font, "TRIE DEMO: filter by prefix here; this scales as the skill tree grows.", 9);
-                trieNote.setPosition({62.f, 137.f});
-                trieNote.setFillColor(sf::Color(173, 195, 218));
-                window.draw(trieNote);
-
-                int visibleSlot = 0;
-                float rowY = 150.f;
-                for (const SkillNode* node : nodes) {
-                    if (std::find(matches.begin(), matches.end(), node->skillName) == matches.end()) continue;
-                    ++visibleSlot;
-                    std::string state;
-                    sf::Color stateColor(155, 225, 165);
-                    if (tree.isUnlocked(node->skillId)) {
-                        state = "UNLOCKED";
-                    } else if (!tree.canUnlock(node->skillId)) {
-                        state = "LOCKED";
-                        stateColor = sf::Color(220, 165, 145);
-                    } else if (gauntlet.getSkillPointsAvailable() < node->pointCost) {
-                        state = "NEEDS " + std::to_string(node->pointCost - gauntlet.getSkillPointsAvailable()) + " MORE POINT(S)";
-                        stateColor = sf::Color(235, 205, 135);
-                    } else {
-                        state = "AVAILABLE";
-                    }
-
-                    sf::Text skillLine(font, std::to_string(visibleSlot) + ". " + node->skillName +
-                        "  |  COST " + std::to_string(node->pointCost) + "  |  " + state, 15);
-                    skillLine.setPosition({72.f, rowY});
-                    skillLine.setFillColor(stateColor);
-                    window.draw(skillLine);
-
-                    std::string requirements = "Requires: ";
-                    if (node->prerequisiteIds.empty()) {
-                        requirements += "none";
-                    } else {
-                        for (std::size_t p = 0; p < node->prerequisiteIds.size(); ++p) {
-                            if (p) requirements += ", ";
-                            const auto prerequisite = std::find_if(nodes.begin(), nodes.end(), [&](const SkillNode* candidate) {
-                                return candidate->skillId == node->prerequisiteIds[p];
-                            });
-                            requirements += prerequisite == nodes.end() ? "unknown" : (*prerequisite)->skillName;
-                        }
-                    }
-                    const std::vector<std::string> dependents = tree.getDependentSkillNames(node->skillId);
-                    requirements += "    |    Unlocks: ";
-                    if (dependents.empty()) requirements += "none";
-                    else {
-                        for (std::size_t d = 0; d < dependents.size(); ++d) {
-                            if (d) requirements += ", ";
-                            requirements += dependents[d];
-                        }
-                    }
-                    sf::Text graphLine(font, requirements, 12);
-                    graphLine.setPosition({92.f, rowY + 26.f});
-                    graphLine.setFillColor(sf::Color(205, 205, 215));
-                    window.draw(graphLine);
-
-                    rowY += 76.f;
-                }
-                if (visibleSlot == 0) {
-                    sf::Text noMatches(font, "No skills match. Backspace to edit your search.", 15);
-                    noMatches.setPosition({72.f, 155.f});
-                    noMatches.setFillColor(sf::Color(235, 190, 150));
-                    window.draw(noMatches);
-                }
-                sf::Text controls(font, "TYPE TO SEARCH  |  BACKSPACE: EDIT  |  1-4: UNLOCK  |  ESC: CLOSE  |  F11: FULLSCREEN", 10);
-                controls.setPosition({60.f, static_cast<float>(layoutSize.y) - 83.f});
-                controls.setFillColor(sf::Color(190, 200, 215));
-                window.draw(controls);
-            }
-            window.display();
-            return;
-        }
-        const std::string status = "FIGHT " + std::to_string(gauntlet.getCurrentFightNumber()) +
-            "/8   SKILL PTS: " + std::to_string(gauntlet.getSkillPointsAvailable());
-        renderBattle(*battle, messageText, status, skillMenuOpen, true, itemMenuOpen);
-    } else {
-        if (lastResultSound != 3) playResultSound(true);
-        lastResultSound = 3;
-        renderRunComplete(messageText, game.getLastFightSummary());
-    }
-}
-
-void BattleRenderer::renderBattle(const Battle& battle, const std::string& messageText,
-                                  const std::string& statusText, bool skillMenuOpen,
-                                  bool presentFrame, bool itemMenuOpen) {
-    const float dt = deltaClock.restart().asSeconds();
-    Character* player = battle.getPlayer();
-    Character* enemy = battle.getEnemy();
-    if (observedPlayer != player || observedEnemy != enemy) {
-        observedPlayer = player;
-        observedEnemy = enemy;
-        lastObservedPlayerHp = player->getHp();
-        lastObservedEnemyHp = enemy->getHp();
-        playerDisplayHp = static_cast<float>(player->getHp());
-        enemyDisplayHp = static_cast<float>(enemy->getHp());
-        playerDisplayMana = static_cast<float>(player->getMana());
-        enemyDisplayMana = static_cast<float>(enemy->getMana());
-        playerHitAnimating = false;
-        enemyHitAnimating = false;
-        playerAttacking = false;
-        enemyAttacking = false;
-        floatingTexts.clear();
-        startBattleBgm();
-    } else {
-        if (player->getHp() < lastObservedPlayerHp) {
-            const int dmg = lastObservedPlayerHp - player->getHp();
-            playerHitClock.restart();
-            playerHitAnimating = true;
-            enemyAttackClock.restart();
-            enemyAttacking = true;
-            playHitSound();
-            spawnFloatingText("-" + std::to_string(dmg), PLAYER_BOX_X + 45.f, PLAYER_BOX_Y - 12.f, sf::Color(255, 75, 75));
-        } else if (player->getHp() > lastObservedPlayerHp) {
-            const int heal = player->getHp() - lastObservedPlayerHp;
-            spawnFloatingText("+" + std::to_string(heal) + " HP", PLAYER_BOX_X + 45.f, PLAYER_BOX_Y - 12.f, sf::Color(80, 255, 120));
-            playHealSound();
-        }
-
-        if (enemy->getHp() < lastObservedEnemyHp) {
-            const int dmg = lastObservedEnemyHp - enemy->getHp();
-            enemyHitClock.restart();
-            enemyHitAnimating = true;
-            playerAttackClock.restart();
-            playerAttacking = true;
-            playHitSound();
-            spawnFloatingText("-" + std::to_string(dmg), ENEMY_BOX_X + 45.f, ENEMY_BOX_Y - 12.f, sf::Color(255, 80, 80));
-        } else if (enemy->getHp() > lastObservedEnemyHp) {
-            const int heal = enemy->getHp() - lastObservedEnemyHp;
-            spawnFloatingText("+" + std::to_string(heal) + " HP", ENEMY_BOX_X + 45.f, ENEMY_BOX_Y - 12.f, sf::Color(80, 255, 120));
-            playHealSound();
-        }
-
-        lastObservedPlayerHp = player->getHp();
-        lastObservedEnemyHp = enemy->getHp();
-    }
-
-    const float lerpFactor = std::clamp(dt * 8.f, 0.05f, 0.35f);
-    playerDisplayHp += (player->getHp() - playerDisplayHp) * lerpFactor;
-    enemyDisplayHp += (enemy->getHp() - enemyDisplayHp) * lerpFactor;
-    playerDisplayMana += (player->getMana() - playerDisplayMana) * lerpFactor;
-    enemyDisplayMana += (enemy->getMana() - enemyDisplayMana) * lerpFactor;
-
-    constexpr float hitAnimationSeconds = 0.24f;
-    constexpr float attackAnimationSeconds = 0.32f;
-    const float playerHitTime = playerHitClock.getElapsedTime().asSeconds();
-    const float enemyHitTime = enemyHitClock.getElapsedTime().asSeconds();
-    const float playerAttackTime = playerAttackClock.getElapsedTime().asSeconds();
-    const float enemyAttackTime = enemyAttackClock.getElapsedTime().asSeconds();
-
-    if (playerHitTime >= hitAnimationSeconds) playerHitAnimating = false;
-    if (enemyHitTime >= hitAnimationSeconds) enemyHitAnimating = false;
-    if (playerAttackTime >= attackAnimationSeconds) playerAttacking = false;
-    if (enemyAttackTime >= attackAnimationSeconds) enemyAttacking = false;
-
-    const bool playerHitFlash = playerHitAnimating;
-    const bool enemyHitFlash = enemyHitAnimating;
-    const float playerShake = playerHitFlash
-        ? std::sin(playerHitTime * 72.f) * 6.f * (1.f - playerHitTime / hitAnimationSeconds) : 0.f;
-    const float enemyShake = enemyHitFlash
-        ? std::sin(enemyHitTime * 72.f) * 6.f * (1.f - enemyHitTime / hitAnimationSeconds) : 0.f;
-
-    const float playerAttackProgress = playerAttacking ? (playerAttackTime / attackAnimationSeconds) : 0.f;
-    const float enemyAttackProgress = enemyAttacking ? (enemyAttackTime / attackAnimationSeconds) : 0.f;
-
-    window.clear(sf::Color::Black);
-    drawBackground();
-
-    drawCharacterPanel(enemy, ENEMY_BOX_X, ENEMY_BOX_Y, false, enemyHitFlash, enemyShake, enemyAttacking, enemyAttackProgress);
-    drawCharacterPanel(player, PLAYER_BOX_X, PLAYER_BOX_Y, true, playerHitFlash, playerShake, playerAttacking, playerAttackProgress);
-
-    updateAndDrawFloatingTexts(dt);
-
-    if (fontLoaded && !battle.getTurnOrder().empty()) {
-        std::string turnLine = "SPEED ORDER: ";
-        for (std::size_t i = 0; i < battle.getTurnOrder().size(); ++i) {
-            if (i) turnLine += "  >  ";
-            const Character* actor = battle.getTurnOrder()[i];
-            turnLine += actor->getName() + " (" + std::to_string(actor->getSpeed()) + ")";
-        }
-        sf::RectangleShape orderBand({345.f, 25.f});
-        orderBand.setPosition({20.f, 47.f});
-        orderBand.setFillColor(sf::Color(17, 25, 34, 225));
-        orderBand.setOutlineColor(sf::Color(116, 91, 62, 180));
-        orderBand.setOutlineThickness(1.f);
-        window.draw(orderBand);
-        sf::Text turnOrder(font, turnLine, 8);
-        turnOrder.setPosition({29.f, 55.f});
-        turnOrder.setFillColor(sf::Color(247, 211, 137));
-        window.draw(turnOrder);
-
-        const std::vector<ActionRecord> history = battle.getRecentActions();
-        if (!history.empty()) {
-            sf::RectangleShape logPanel({340.f, 88.f});
-            logPanel.setPosition({20.f, 78.f});
-            logPanel.setFillColor(sf::Color(18, 23, 31, 220));
-            logPanel.setOutlineColor(sf::Color(139, 111, 79));
-            logPanel.setOutlineThickness(1.f);
-            window.draw(logPanel);
-            sf::Text logTitle(font, "RECENT ACTIONS  [STACK]", 8);
-            logTitle.setPosition({32.f, 84.f});
-            logTitle.setFillColor(sf::Color(240, 199, 126));
-            window.draw(logTitle);
-            std::string lines;
-            const std::size_t count = std::min<std::size_t>(3, history.size());
-            for (std::size_t i = 0; i < count; ++i) {
-                const ActionRecord& action = history[i];
-                lines += action.actor + ": " + action.action;
-                if (action.damage > 0) lines += "  -" + std::to_string(action.damage) + " HP";
-                if (action.healing > 0) lines += "  +" + std::to_string(action.healing) + " HP";
-                if (i + 1 < count) lines += "\n";
-            }
-            sf::Text logText(font, lines, 8);
-            logText.setPosition({32.f, 103.f});
-            logText.setFillColor(sf::Color(219, 225, 232));
-            window.draw(logText);
-        }
-    }
-
-    sf::RectangleShape menuBox({static_cast<float>(layoutSize.x) - 40.f, 140.f});
-    menuBox.setPosition({20.f, static_cast<float>(layoutSize.y) - 160.f});
-    menuBox.setFillColor(sf::Color(17, 24, 32, 245));
-    menuBox.setOutlineColor(sf::Color(205, 157, 86));
-    menuBox.setOutlineThickness(2.f);
-    window.draw(menuBox);
-    sf::RectangleShape menuAccent({static_cast<float>(layoutSize.x) - 44.f, 3.f});
-    menuAccent.setPosition({22.f, static_cast<float>(layoutSize.y) - 22.f});
-    menuAccent.setFillColor(sf::Color(205, 157, 86));
-    window.draw(menuAccent);
-
-    if (fontLoaded) {
-        if (!statusText.empty()) {
-            sf::RectangleShape statusPanel({350.f, 32.f});
-            statusPanel.setPosition({16.f, 14.f});
-            statusPanel.setFillColor(sf::Color(16, 23, 31, 225));
-            statusPanel.setOutlineColor(sf::Color(142, 113, 73));
-            statusPanel.setOutlineThickness(1.f);
-            window.draw(statusPanel);
-            sf::Text status(font, statusText, 12);
-            status.setPosition({26.f, 24.f});
-            status.setFillColor(sf::Color(244, 228, 194));
-            window.draw(status);
-        }
-
-        if (messageText != displayedMessage) {
-            displayedMessage = messageText;
-            messageClock.restart();
-        }
-        constexpr float messageCharactersPerSecond = 20.f;
-        const std::size_t visibleCharacters = std::min(
-            messageText.size(), static_cast<std::size_t>(
-                messageClock.getElapsedTime().asSeconds() * messageCharactersPerSecond));
-        sf::Text message(font, messageText.substr(0, visibleCharacters), 22);
-        message.setPosition({40.f, static_cast<float>(layoutSize.y) - 140.f});
-        message.setFillColor(sf::Color::White);
-        window.draw(message);
-
-        if (skillMenuOpen) {
-            std::string skillLines;
-            int slot = 1;
-            for (const SkillNode* node : battle.getPlayer()->getSkillTree().getAllNodes()) {
-                if (!node->unlocked || slot > 4) continue;
-                skillLines += std::to_string(slot) + ": " + node->skillName +
-                    " (ID " + std::to_string(node->skillId) + ")\n";
-                ++slot;
-            }
-            if (skillLines.empty()) skillLines = "No skills unlocked\n";
-
-            sf::Text skillList(font, skillLines, 14);
-            skillList.setPosition({40.f, static_cast<float>(layoutSize.y) - 112.f});
-            skillList.setFillColor(sf::Color(220, 220, 220));
-            window.draw(skillList);
-
-            sf::Text menuHint(font, "1-4: Select skill    Esc: Back", 14);
-            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 25.f});
-            menuHint.setFillColor(sf::Color(180, 180, 180));
-            window.draw(menuHint);
-        } else if (battle.isBattleOver()) {
-            sf::Text menuHint(font, "Space: View result", 14);
-            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 60.f});
-            menuHint.setFillColor(sf::Color(220, 220, 220));
-            window.draw(menuHint);
-        } else if (itemMenuOpen) {
-            const Character* itemTarget = battle.getPlayer();
-            const int effectiveHeal = std::min(35, std::max(0, itemTarget->getMaxHp() - itemTarget->getHp()));
-            const int effectiveMana = std::min(25, std::max(0, itemTarget->getMaxMana() - itemTarget->getMana()));
-
-            const std::string itemDetails = battle.getPotionsRemaining() > 0
-                ? "BAG (" + std::to_string(battle.getPotionsRemaining()) + " REMAINING):  "
-                  "1: POTION (+" + std::to_string(effectiveHeal) + " HP)  "
-                  "2: ETHER (+" + std::to_string(effectiveMana) + " MP)  "
-                  "3: TONIC (CURE STATUS)"
-                : "NO ITEMS REMAINING";
-            sf::Text itemChoice(font, itemDetails, 11);
-            itemChoice.setPosition({40.f, static_cast<float>(layoutSize.y) - 112.f});
-            itemChoice.setFillColor(sf::Color(190, 235, 205));
-            window.draw(itemChoice);
-            sf::Text itemHint(font, "1: HEAL    2: MANA    3: PURIFY    ESC: BACK", 13);
-            itemHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 25.f});
-            itemHint.setFillColor(sf::Color(220, 220, 220));
-            window.draw(itemHint);
-        } else {
-            sf::Text menuHint(font, "1: Attack   2: Skill   3: Item   4: Defend   5: Inventory   6: Skill Tree", 14);
-            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 60.f});
-            menuHint.setFillColor(sf::Color(180, 180, 180));
-            window.draw(menuHint);
-        }
-        sf::Text fullScreenHint(font, "F11: FULLSCREEN", 9);
-        fullScreenHint.setPosition({static_cast<float>(layoutSize.x) - 155.f, 20.f});
-        fullScreenHint.setFillColor(sf::Color(205, 205, 215));
-        window.draw(fullScreenHint);
-    }
-
-    if (presentFrame) window.display();
-}
-
-void BattleRenderer::renderInventory(const GameController& game, const std::string& messageText) {
-    const Gauntlet& gauntlet = game.getGauntlet();
-    const std::vector<LootItem>& inventory = gauntlet.getLoot().getInventory();
-    const std::vector<LootItem> loadout =
-        gauntlet.getLoot().computeBestLoadout(gauntlet.getCarryCapacity());
-    const Battle* battle = game.getCurrentBattle();
-
-    window.clear(sf::Color(20, 35, 30));
-    sf::RectangleShape panel({static_cast<float>(layoutSize.x) - 40.f,
-                              static_cast<float>(layoutSize.y) - 40.f});
-    panel.setPosition({20.f, 20.f});
-    panel.setFillColor(sf::Color(20, 20, 30));
-    panel.setOutlineColor(sf::Color::White);
-    panel.setOutlineThickness(2.f);
-    window.draw(panel);
-
-    if (fontLoaded) {
-        sf::Text title(font, "YOUR GEAR", 21);
-        title.setPosition({40.f, 32.f});
-        title.setFillColor(sf::Color(255, 220, 157));
-        window.draw(title);
-
-        std::string status = "Items you find are stored here. The best-fitting gear is equipped automatically.";
-        if (battle) {
-            status += " Current stats: ATK " + std::to_string(battle->getPlayer()->getAttackPower()) +
-                " / DEF " + std::to_string(battle->getPlayer()->getDefense());
-        }
-        sf::Text statusText(font, status, 10);
-        statusText.setPosition({40.f, 67.f});
-        statusText.setFillColor(sf::Color(205, 210, 215));
-        window.draw(statusText);
-
-        const LootSystem& loot = gauntlet.getLoot();
-        const std::string collectionStatus = "COLLECTED " + std::to_string(loot.getCollectionCount()) + "/" +
-            std::to_string(loot.getCatalogSize()) + "   |   BLOOM POSITIVES " +
-            std::to_string(loot.getBloomPositiveChecks()) + "   |   REPEATS FILTERED " +
-            std::to_string(loot.getRepeatDropsFiltered());
-        sf::Text collectionText(font, collectionStatus, 11);
-        collectionText.setPosition({40.f, 94.f});
-        collectionText.setFillColor(sf::Color(225, 205, 155));
-        window.draw(collectionText);
-        sf::Text bloomNote(font, "Bloom is a fast pre-check; the exact set confirms skips. False positives passed: " +
-            std::to_string(loot.getBloomFalsePositives()), 8);
-        bloomNote.setPosition({40.f, 111.f});
-        bloomNote.setFillColor(sf::Color(170, 195, 177));
-        window.draw(bloomNote);
-
-        const float panelY = 126.f;
-        const float panelHeight = 390.f;
-        sf::RectangleShape ownedPanel({360.f, panelHeight});
-        ownedPanel.setPosition({35.f, panelY});
-        ownedPanel.setFillColor(sf::Color(28, 37, 47));
-        ownedPanel.setOutlineColor(sf::Color(95, 135, 165));
-        ownedPanel.setOutlineThickness(2.f);
-        window.draw(ownedPanel);
-        sf::RectangleShape equippedPanel({370.f, panelHeight});
-        equippedPanel.setPosition({405.f, panelY});
-        equippedPanel.setFillColor(sf::Color(29, 42, 36));
-        equippedPanel.setOutlineColor(sf::Color(115, 160, 120));
-        equippedPanel.setOutlineThickness(2.f);
-        window.draw(equippedPanel);
-
-        sf::Text inventoryTitle(font, "OWNED ITEMS", 15);
-        inventoryTitle.setPosition({52.f, 138.f});
-        inventoryTitle.setFillColor(sf::Color(155, 215, 245));
-        window.draw(inventoryTitle);
-        sf::Text ownedLegend(font, "WT=WEIGHT   ATK=ATTACK   DEF=DEFENSE", 9);
-        ownedLegend.setPosition({52.f, 158.f});
-        ownedLegend.setFillColor(sf::Color(165, 180, 195));
-        window.draw(ownedLegend);
-        sf::Text loadoutTitle(font, "AUTO-EQUIPPED", 15);
-        loadoutTitle.setPosition({423.f, 138.f});
-        loadoutTitle.setFillColor(sf::Color(175, 235, 165));
-        window.draw(loadoutTitle);
-        sf::Text loadoutLegend(font, "WT=WEIGHT   ATK=ATTACK   DEF=DEFENSE", 9);
-        loadoutLegend.setPosition({423.f, 158.f});
-        loadoutLegend.setFillColor(sf::Color(165, 190, 165));
-        window.draw(loadoutLegend);
-
-        int loadoutWeight = 0;
-        int loadoutAttack = 0;
-        int loadoutDefense = 0;
-        int loadoutScore = 0;
-        for (const LootItem& item : loadout) {
-            loadoutWeight += item.weight;
-            loadoutAttack += item.attackBonus;
-            loadoutDefense += item.defenseBonus;
-            loadoutScore += item.value();
-        }
-
-        if (inventory.empty()) {
-            sf::Text emptyText(font, "Win fights to find gear.", 11);
-            emptyText.setPosition({52.f, 184.f});
-            emptyText.setFillColor(sf::Color(195, 200, 205));
-            window.draw(emptyText);
-        }
-        float itemY = 178.f;
-        for (const LootItem& item : inventory) {
-            const bool equipped = std::find_if(loadout.begin(), loadout.end(), [&](const LootItem& selected) {
-                return selected.id == item.id;
-            }) != loadout.end();
-            sf::RectangleShape itemRow({326.f, 22.f});
-            itemRow.setPosition({50.f, itemY});
-            itemRow.setFillColor(equipped ? sf::Color(42, 78, 66) : sf::Color(37, 44, 54));
-            window.draw(itemRow);
-            const std::string itemLine = std::string(equipped ? "* " : "  ") + item.name +
-                "  WT:" + std::to_string(item.weight) + "  ATK:" + signedBonus(item.attackBonus) +
-                "  DEF:" + signedBonus(item.defenseBonus);
-            sf::Text itemText(font, itemLine, 10);
-            itemText.setPosition({57.f, itemY + 5.f});
-            itemText.setFillColor(equipped ? sf::Color(225, 250, 225) : sf::Color(210, 215, 220));
-            window.draw(itemText);
-            itemY += 24.f;
-        }
-
-        sf::Text ownedKey(font, "* Included in auto loadout", 9);
-        ownedKey.setPosition({52.f, panelY + panelHeight - 23.f});
-        ownedKey.setFillColor(sf::Color(185, 210, 195));
-        window.draw(ownedKey);
-
-        float loadoutY = 178.f;
-        if (loadout.empty()) {
-            sf::Text emptyText(font, "No gear fits yet.", 11);
-            emptyText.setPosition({423.f, loadoutY});
-            emptyText.setFillColor(sf::Color(195, 200, 205));
-            window.draw(emptyText);
-        }
-        for (const LootItem& item : loadout) {
-            sf::RectangleShape itemRow({336.f, 25.f});
-            itemRow.setPosition({420.f, loadoutY});
-            itemRow.setFillColor(sf::Color(42, 67, 48));
-            window.draw(itemRow);
-            const std::string itemLine = item.name + "  W" + std::to_string(item.weight) +
-                "  WT:" + std::to_string(item.weight) + "  ATK:" + signedBonus(item.attackBonus) +
-                "  DEF:" + signedBonus(item.defenseBonus);
-            sf::Text itemText(font, itemLine, 10);
-            itemText.setPosition({427.f, loadoutY + 5.f});
-            itemText.setFillColor(sf::Color(230, 245, 225));
-            window.draw(itemText);
-            loadoutY += 28.f;
-        }
-
-        sf::RectangleShape summaryPanel({336.f, 102.f});
-        summaryPanel.setPosition({420.f, panelY + panelHeight - 116.f});
-        summaryPanel.setFillColor(sf::Color(22, 34, 28));
-        summaryPanel.setOutlineColor(sf::Color(75, 115, 80));
-        summaryPanel.setOutlineThickness(1.f);
-        window.draw(summaryPanel);
-        const float summaryY = panelY + panelHeight - 105.f;
-        sf::Text capacityText(font, "CAPACITY  " + std::to_string(loadoutWeight) + " / " +
-            std::to_string(gauntlet.getCarryCapacity()), 12);
-        capacityText.setPosition({433.f, summaryY});
-        capacityText.setFillColor(sf::Color::White);
-        window.draw(capacityText);
-        sf::Text bonusText(font, "BONUSES  ATK " + signedBonus(loadoutAttack) + "  DEF " +
-            signedBonus(loadoutDefense), 11);
-        bonusText.setPosition({433.f, summaryY + 25.f});
-        bonusText.setFillColor(sf::Color(215, 230, 210));
-        window.draw(bonusText);
-        sf::Text scoreText(font, "GEAR SCORE " + std::to_string(loadoutScore) +
-            "  (3 x ATK + 2 x DEF)", 10);
-        scoreText.setPosition({433.f, summaryY + 48.f});
-        scoreText.setFillColor(sf::Color(235, 210, 150));
-        window.draw(scoreText);
-
-        sf::Text footer(font, "Esc: Return to battle    F11: Fullscreen", 11);
-        footer.setPosition({40.f, static_cast<float>(layoutSize.y) - 55.f});
-        footer.setFillColor(sf::Color(180, 180, 180));
-        window.draw(footer);
-    }
-
-    window.display();
-}
-
-void BattleRenderer::renderResultScreen(const std::string& messageText, bool playerWon,
-                                        bool canChangeClass,
-                                        const FightSummary& summary) {
-    const sf::Color accent = playerWon ? sf::Color(115, 220, 145) : sf::Color(235, 115, 105);
-    window.clear(playerWon ? sf::Color(18, 42, 30) : sf::Color(48, 22, 25));
-
-    sf::RectangleShape panel({static_cast<float>(layoutSize.x) - 100.f, 350.f});
-    panel.setPosition({50.f, (static_cast<float>(layoutSize.y) - 350.f) / 2.f});
-    panel.setFillColor(sf::Color(20, 20, 30));
-    panel.setOutlineColor(accent);
-    panel.setOutlineThickness(3.f);
-    window.draw(panel);
-
-    if (fontLoaded) {
-        sf::Text title(font, playerWon ? "VICTORY" : "DEFEAT", 28);
-        title.setPosition({(static_cast<float>(layoutSize.x) - title.getLocalBounds().size.x) / 2.f, 190.f});
-        title.setFillColor(accent);
-        window.draw(title);
-
-        std::vector<std::string> messageLines;
-        std::istringstream messageWords(messageText);
-        std::string word;
-        std::string line;
-        while (messageWords >> word) {
-            const std::string candidate = line.empty() ? word : line + " " + word;
-            sf::Text measured(font, candidate, 10);
-            if (!line.empty() && measured.getLocalBounds().size.x > 650.f) {
-                messageLines.push_back(line);
-                line = word;
-            } else {
-                line = candidate;
-            }
-        }
-        if (!line.empty()) messageLines.push_back(line);
-        float messageY = 254.f;
-        for (const std::string& messageLine : messageLines) {
-            sf::Text message(font, messageLine, 10);
-            message.setPosition({75.f, messageY});
-            message.setFillColor(sf::Color(230, 230, 230));
-            window.draw(message);
-            messageY += 19.f;
-        }
-
-        const std::string summaryLine = "DAMAGE DEALT " + std::to_string(summary.damageDealt) +
-            "    TAKEN " + std::to_string(summary.damageTaken) +
-            "    DIRECT HEAL " + std::to_string(summary.healingReceived) +
-            "    ITEMS " + std::to_string(summary.itemsUsed);
-        sf::Text fightStats(font, summaryLine, 9);
-        fightStats.setPosition({75.f, 322.f});
-        fightStats.setFillColor(sf::Color(226, 207, 168));
-        window.draw(fightStats);
-
-        if (playerWon && canChangeClass) {
-            sf::Text classHint(font, "1 Samurai  2 Psychic  3 Archer  4 Healer", 10);
-            classHint.setPosition({75.f, 355.f});
-            classHint.setFillColor(sf::Color(210, 210, 220));
-            window.draw(classHint);
-        }
-        std::string unlockedSkills = "SKILLS UNLOCKED: ";
-        if (summary.skillsUnlocked.empty()) unlockedSkills += "NONE";
-        else {
-            for (std::size_t i = 0; i < summary.skillsUnlocked.size(); ++i) {
-                if (i) unlockedSkills += ", ";
-                unlockedSkills += summary.skillsUnlocked[i];
-            }
-        }
-        sf::Text skillStats(font, unlockedSkills, 8);
-        skillStats.setPosition({75.f, 376.f});
-        skillStats.setFillColor(sf::Color(191, 218, 198));
-        window.draw(skillStats);
-
-        sf::RectangleShape continueButton({360.f, 42.f});
-        continueButton.setPosition({(static_cast<float>(layoutSize.x) - 360.f) / 2.f, 405.f});
-        continueButton.setFillColor(sf::Color(40, 75, 66));
-        continueButton.setOutlineColor(accent);
-        continueButton.setOutlineThickness(2.f);
-        window.draw(continueButton);
-
-        const std::string transition = playerWon
-            ? "PRESS SPACE: NEXT FIGHT"
-            : "PRESS SPACE: RETRY FIGHT";
-        sf::Text footer(font, transition, 10);
-        footer.setPosition({(static_cast<float>(layoutSize.x) - footer.getLocalBounds().size.x) / 2.f,
-                            421.f});
-        footer.setFillColor(sf::Color::White);
-        window.draw(footer);
-    }
-
-    window.display();
-}
-
-void BattleRenderer::renderRunComplete(const std::string& messageText, const FightSummary& summary) {
-    window.clear(sf::Color(20, 35, 30));
-
-    sf::RectangleShape panel({static_cast<float>(layoutSize.x) - 80.f, 250.f});
-    panel.setPosition({40.f, (static_cast<float>(layoutSize.y) - 250.f) / 2.f});
-    panel.setFillColor(sf::Color(20, 20, 30));
-    panel.setOutlineColor(sf::Color::White);
-    panel.setOutlineThickness(2.f);
-    window.draw(panel);
-
-    if (fontLoaded) {
-        sf::Text title(font, "RUN COMPLETE", 24);
-        title.setPosition({220.f, 220.f});
-        title.setFillColor(sf::Color::White);
-        window.draw(title);
-
-        sf::Text message(font, messageText, 11);
-        message.setPosition({70.f, 285.f});
-        message.setFillColor(sf::Color(210, 210, 210));
-        window.draw(message);
-        sf::Text stats(font, "FINAL FIGHT  |  DEALT " + std::to_string(summary.damageDealt) +
-            "  TAKEN " + std::to_string(summary.damageTaken) +
-            "  HEAL " + std::to_string(summary.healingReceived) +
-            "  ITEMS " + std::to_string(summary.itemsUsed), 9);
-        stats.setPosition({70.f, 340.f});
-        stats.setFillColor(sf::Color(226, 207, 168));
-        window.draw(stats);
-        std::string unlockedSkills = "SKILLS UNLOCKED: ";
-        if (summary.skillsUnlocked.empty()) unlockedSkills += "NONE";
-        else {
-            for (std::size_t i = 0; i < summary.skillsUnlocked.size(); ++i) {
-                if (i) unlockedSkills += ", ";
-                unlockedSkills += summary.skillsUnlocked[i];
-            }
-        }
-        sf::Text skillStats(font, unlockedSkills, 9);
-        skillStats.setPosition({70.f, 365.f});
-        skillStats.setFillColor(sf::Color(191, 218, 198));
-        window.draw(skillStats);
-    }
-
-    window.display();
-}
-
-void BattleRenderer::renderTutorial() {
-    window.clear(sf::Color(12, 20, 29));
-    sf::RectangleShape frame({static_cast<float>(layoutSize.x) - 64.f,
-                              static_cast<float>(layoutSize.y) - 64.f});
-    frame.setPosition({32.f, 32.f});
-    frame.setFillColor(sf::Color(25, 31, 40));
-    frame.setOutlineColor(sf::Color(205, 157, 86));
-    frame.setOutlineThickness(2.f);
-    window.draw(frame);
-    sf::RectangleShape accent({static_cast<float>(layoutSize.x) - 68.f, 4.f});
-    accent.setPosition({34.f, 34.f});
-    accent.setFillColor(sf::Color(239, 185, 98));
-    window.draw(accent);
-    if (fontLoaded) {
-        sf::Text title(font, "FIRST BATTLE FIELD GUIDE", 21);
-        title.setPosition({70.f, 59.f});
-        title.setFillColor(sf::Color(255, 218, 157));
-        window.draw(title);
-        const std::array<std::string, 6> topics = {
-            "01  YOUR TURN  |  1 Attack, 2 Skills, 3 Items, 4 Defend.",
-            "02  SPEED ORDER  |  Faster fighter acts first; see the strip.",
-            "03  ACTION LOG  |  Recent actions show damage and healing.",
-            "04  POTION  |  Review HP restored; 1 confirms, Esc cancels.",
-            "05  GEAR + TREE  |  5 Gear, 6 Skill Tree with Trie prefix search.",
-            "06  COURSE DSA  |  Bloom pre-check, then exact repeat confirmation."
-        };
-        float y = 128.f;
-        for (std::size_t i = 0; i < topics.size(); ++i) {
-            sf::RectangleShape row({static_cast<float>(layoutSize.x) - 132.f, 48.f});
-            row.setPosition({66.f, y - 7.f});
-            row.setFillColor(i % 2 == 0 ? sf::Color(34, 45, 55) : sf::Color(29, 39, 49));
-            window.draw(row);
-            sf::Text topic(font, topics[i], 10);
-            topic.setPosition({80.f, y + 7.f});
-            topic.setFillColor(sf::Color(225, 231, 236));
-            window.draw(topic);
-            y += 59.f;
-        }
-        sf::Text footer(font, "PRESS SPACE TO START THE GAUNTLET  |  ESC TO SKIP  |  F11 FULLSCREEN", 9);
-        footer.setPosition({69.f, static_cast<float>(layoutSize.y) - 68.f});
-        footer.setFillColor(sf::Color(239, 199, 129));
-        window.draw(footer);
-    }
-    window.display();
 }
