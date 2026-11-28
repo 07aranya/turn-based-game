@@ -1687,7 +1687,7 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
 
     // Stylized Slate & Brass Bottom Dialogue / Control Console
     const float menuBoxW = static_cast<float>(layoutSize.x) - 40.f;
-    const float menuBoxH = 140.f;
+    const float menuBoxH = 148.f;
     const float menuBoxX = 20.f;
     const float menuBoxY = static_cast<float>(layoutSize.y) - 160.f;
 
@@ -1706,6 +1706,13 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
     innerMenu.setOutlineThickness(1.f);
     window.draw(innerMenu);
 
+    // Dedicated bottom options tray background
+    const float separatorY = menuBoxY + menuBoxH - 36.f;
+    sf::RectangleShape trayBg({menuBoxW - 6.f, 32.f});
+    trayBg.setPosition({menuBoxX + 3.f, separatorY + 2.f});
+    trayBg.setFillColor(sf::Color(10, 15, 22, 190));
+    window.draw(trayBg);
+
     // Corner rivets on dialogue box
     auto drawMenuRivet = [&](float rx, float ry) {
         sf::RectangleShape r({5.f, 5.f});
@@ -1723,7 +1730,7 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
     drawMenuRivet(menuBoxX + menuBoxW - 8.f, menuBoxY + menuBoxH - 8.f);
 
     sf::RectangleShape menuAccent({menuBoxW - 20.f, 2.f});
-    menuAccent.setPosition({menuBoxX + 10.f, menuBoxY + menuBoxH - 35.f});
+    menuAccent.setPosition({menuBoxX + 10.f, separatorY});
     menuAccent.setFillColor(sf::Color(140, 110, 65, 140));
     window.draw(menuAccent);
 
@@ -1770,21 +1777,23 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
 
         // Distribute visibleCharacters across the wrapped lines for typewriter effect
         std::size_t charsRemaining = visibleCharacters;
-        float lineY = static_cast<float>(layoutSize.y) - 145.f;
+        float lineY = menuBoxY + 16.f;
         const std::size_t maxLinesToDraw = (skillMenuOpen || itemMenuOpen) ? 1 : 3;
         for (std::size_t li = 0; li < wrappedLines.size() && li < maxLinesToDraw; ++li) {
             if (charsRemaining == 0) break;
             const std::string& lineStr = wrappedLines[li];
             const std::size_t charsForThisLine = std::min(charsRemaining, lineStr.size());
             sf::Text msgText(font, lineStr.substr(0, charsForThisLine), 14);
-            msgText.setPosition({40.f, lineY});
+            msgText.setPosition({menuBoxX + 18.f, lineY});
             msgText.setFillColor(sf::Color::White);
             msgText.setOutlineColor(sf::Color(0, 0, 0, 220));
             msgText.setOutlineThickness(1.2f);
             window.draw(msgText);
             charsRemaining -= charsForThisLine;
-            lineY += 24.f;
+            lineY += 22.f;
         }
+
+        const float promptY = separatorY + 10.f;
 
         if (skillMenuOpen) {
             std::string skillLines;
@@ -1797,19 +1806,23 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
             }
             if (skillLines.empty()) skillLines = "No skills unlocked\n";
 
-            sf::Text skillList(font, skillLines, 14);
-            skillList.setPosition({40.f, static_cast<float>(layoutSize.y) - 112.f});
+            sf::Text skillList(font, skillLines, 12);
+            skillList.setPosition({menuBoxX + 18.f, menuBoxY + 44.f});
             skillList.setFillColor(sf::Color(220, 220, 220));
             window.draw(skillList);
 
-            sf::Text menuHint(font, "1-4: Select skill    Esc: Back", 14);
-            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 25.f});
-            menuHint.setFillColor(sf::Color(180, 180, 180));
+            sf::Text menuHint(font, "1-4: Select skill    Esc: Back", 11);
+            menuHint.setPosition({menuBoxX + 18.f, promptY});
+            menuHint.setFillColor(sf::Color(200, 205, 215));
+            menuHint.setOutlineColor(sf::Color(0, 0, 0, 180));
+            menuHint.setOutlineThickness(0.8f);
             window.draw(menuHint);
         } else if (battle.isBattleOver()) {
-            sf::Text menuHint(font, "Space: View result", 14);
-            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 60.f});
+            sf::Text menuHint(font, "Space: View result", 12);
+            menuHint.setPosition({menuBoxX + 18.f, promptY});
             menuHint.setFillColor(sf::Color(220, 220, 220));
+            menuHint.setOutlineColor(sf::Color(0, 0, 0, 180));
+            menuHint.setOutlineThickness(0.8f);
             window.draw(menuHint);
         } else if (itemMenuOpen) {
             const Character* itemTarget = battle.getPlayer();
@@ -1823,23 +1836,29 @@ void BattleRenderer::renderBattle(const Battle& battle, const std::string& messa
                   "3: TONIC (CURE STATUS)"
                 : "NO ITEMS REMAINING";
             sf::Text itemChoice(font, itemDetails, 11);
-            itemChoice.setPosition({40.f, static_cast<float>(layoutSize.y) - 112.f});
+            itemChoice.setPosition({menuBoxX + 18.f, menuBoxY + 46.f});
             itemChoice.setFillColor(sf::Color(190, 235, 205));
             window.draw(itemChoice);
-            sf::Text itemHint(font, "1: HEAL    2: MANA    3: PURIFY    ESC: BACK", 13);
-            itemHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 25.f});
-            itemHint.setFillColor(sf::Color(220, 220, 220));
+            sf::Text itemHint(font, "1: HEAL    2: MANA    3: PURIFY    ESC: BACK", 11);
+            itemHint.setPosition({menuBoxX + 18.f, promptY});
+            itemHint.setFillColor(sf::Color(210, 215, 225));
+            itemHint.setOutlineColor(sf::Color(0, 0, 0, 180));
+            itemHint.setOutlineThickness(0.8f);
             window.draw(itemHint);
         } else {
-            sf::Text menuHint(font, "1: Attack   2: Skill   3: Item   4: Defend   5: Inventory   6: Skill Tree", 11);
-            menuHint.setPosition({40.f, static_cast<float>(layoutSize.y) - 25.f});
-            menuHint.setFillColor(sf::Color(190, 190, 190));
+            sf::Text menuHint(font, "1: Attack   2: Skill   3: Item   4: Defend   5: Inventory   6: Skill Tree", 10);
+            menuHint.setPosition({menuBoxX + 18.f, promptY});
+            menuHint.setFillColor(sf::Color(205, 215, 225));
+            menuHint.setOutlineColor(sf::Color(0, 0, 0, 180));
+            menuHint.setOutlineThickness(0.8f);
             window.draw(menuHint);
         }
 
         sf::Text fullScreenHint(font, "F11: FULLSCREEN", 9);
-        fullScreenHint.setPosition({static_cast<float>(layoutSize.x) - 170.f, static_cast<float>(layoutSize.y) - 25.f});
-        fullScreenHint.setFillColor(sf::Color(190, 190, 205));
+        fullScreenHint.setPosition({menuBoxX + menuBoxW - 165.f, promptY + 1.f});
+        fullScreenHint.setFillColor(sf::Color(170, 185, 205));
+        fullScreenHint.setOutlineColor(sf::Color(0, 0, 0, 180));
+        fullScreenHint.setOutlineThickness(0.8f);
         window.draw(fullScreenHint);
     }
 
