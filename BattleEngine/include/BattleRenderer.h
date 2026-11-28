@@ -11,6 +11,8 @@
 #include <vector>
 #include "Battle.h"
 #include "SkillTree.h"
+#include "AVLTree.h"
+#include "BranchingMap.h"
 
 class GameController;
 struct FightSummary;
@@ -116,6 +118,7 @@ private:
     bool mainMenuBackgroundLoaded = false;
     sf::Texture gauntletMapBackground;
     bool gauntletMapBackgroundLoaded = false;
+    bool showDagTacticalMap = false;
 
     // Layout constants (Pokemon Fire Red/Leaf Green-style positions)
     static constexpr float ENEMY_BOX_X = 585.f;
@@ -134,6 +137,7 @@ private:
     void drawMenuText(const std::string& text, unsigned int size, float x, float y,
                       sf::Color color = sf::Color(245, 225, 183));
     void drawMenuButton(const std::string& label, sf::FloatRect bounds, bool selected);
+    void drawBranchingMapGraph(const GameController& game);
     void drawClassEmblem(ClassType type, float x, float y, float size);
     void drawClassPortrait(ClassType type, float x, float y, float size);
     void initializeSounds();

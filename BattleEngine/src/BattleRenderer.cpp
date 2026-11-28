@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -387,7 +388,7 @@ void BattleRenderer::drawClassPortrait(ClassType type, float x, float y, float s
 }
 
 FrontendChoice BattleRenderer::showMainMenu(bool hasSavedGame) {
-    enum class Screen { MAIN, CLASSES, HELP };
+    enum class Screen { MAIN, CLASSES, HELP, LEADERBOARD };
     Screen screen = Screen::MAIN;
     int mainSelection = 0;
     int classSelection = 0;
@@ -402,7 +403,8 @@ FrontendChoice BattleRenderer::showMainMenu(bool hasSavedGame) {
     auto chooseMain = [&]() -> FrontendChoice {
         if (mainSelection == 0) { screen = Screen::CLASSES; return FrontendChoice::EXIT; }
         if (mainSelection == 1 && hasSavedGame) return FrontendChoice::LOAD_GAME;
-        if (mainSelection == 2) { screen = Screen::HELP; helpPage = 0; }
+        if (mainSelection == 2) { screen = Screen::LEADERBOARD; return FrontendChoice::EXIT; }
+        if (mainSelection == 3) { screen = Screen::HELP; helpPage = 0; }
         return FrontendChoice::EXIT;
     };
 
@@ -424,12 +426,17 @@ FrontendChoice BattleRenderer::showMainMenu(bool hasSavedGame) {
                     screen = Screen::MAIN;
                 } else if (screen == Screen::MAIN) {
                     if (key->code == sf::Keyboard::Key::Up || key->code == sf::Keyboard::Key::W)
-                        mainSelection = (mainSelection + 2) % 3;
+                        mainSelection = (mainSelection + 3) % 4;
                     else if (key->code == sf::Keyboard::Key::Down || key->code == sf::Keyboard::Key::S)
-                        mainSelection = (mainSelection + 1) % 3;
+                        mainSelection = (mainSelection + 1) % 4;
                     else if (key->code == sf::Keyboard::Key::Enter || key->code == sf::Keyboard::Key::Space) {
                         const FrontendChoice result = chooseMain();
                         if (result != FrontendChoice::EXIT || (mainSelection == 1 && hasSavedGame)) return result;
+                    }
+                } else if (screen == Screen::LEADERBOARD) {
+                    if (key->code == sf::Keyboard::Key::Escape || key->code == sf::Keyboard::Key::Space ||
+                        key->code == sf::Keyboard::Key::Enter) {
+                        screen = Screen::MAIN;
                     }
                 } else if (screen == Screen::CLASSES) {
                     if (key->code == sf::Keyboard::Key::Left || key->code == sf::Keyboard::Key::A)
@@ -457,15 +464,20 @@ FrontendChoice BattleRenderer::showMainMenu(bool hasSavedGame) {
                 const float mx = mousePosition.x;
                 const float my = mousePosition.y;
                 if (screen == Screen::MAIN) {
-                    for (int i = 0; i < 3; ++i) {
-                        const float y = 325.f + i * 72.f;
-                        if (mx >= 65.f && mx <= 365.f && my >= y && my <= y + 56.f) {
+                    for (int i = 0; i < 4; ++i) {
+                        float y = 265.f;
+                        if (i == 1) y = 325.f;
+                        else if (i == 2) y = 395.f;
+                        else if (i == 3) y = 455.f;
+                        if (mx >= 65.f && mx <= 365.f && my >= y && my <= y + 46.f) {
                             mainSelection = i;
                             const FrontendChoice result = chooseMain();
                             if (result != FrontendChoice::EXIT || (i == 1 && hasSavedGame)) return result;
                             break;
                         }
                     }
+                } else if (screen == Screen::LEADERBOARD) {
+                    if (my > 500.f || my < 70.f) screen = Screen::MAIN;
                 } else if (screen == Screen::CLASSES) {
                     for (int i = 0; i < 4; ++i) {
                         const float x = 18.f + i * 192.f;
@@ -488,17 +500,83 @@ FrontendChoice BattleRenderer::showMainMenu(bool hasSavedGame) {
             panel.setOutlineColor(sf::Color(191, 147, 82));
             panel.setOutlineThickness(2.f);
             window.draw(panel);
-            drawMenuText("ASHEN GATE", 27, 66.f, 90.f, sf::Color(255, 215, 145));
-            drawMenuText("THE EIGHTFOLD GAUNTLET", 11, 68.f, 132.f);
-            drawMenuText("Choose your path", 16, 68.f, 245.f, sf::Color(215, 202, 175));
-            drawMenuButton("NEW GAME", sf::FloatRect({65.f, 325.f}, {300.f, 56.f}), mainSelection == 0);
-            drawMenuButton("LOAD GAME", sf::FloatRect({65.f, 397.f}, {300.f, 56.f}),
+            drawMenuText("ASHEN GATE", 27, 66.f, 75.f, sf::Color(255, 215, 145));
+            drawMenuText("THE EIGHTFOLD GAUNTLET", 11, 68.f, 115.f);
+            drawMenuText("Choose your path", 15, 68.f, 215.f, sf::Color(215, 202, 175));
+            drawMenuButton("NEW GAME", sf::FloatRect({65.f, 265.f}, {300.f, 46.f}), mainSelection == 0);
+            drawMenuButton("LOAD GAME", sf::FloatRect({65.f, 325.f}, {300.f, 46.f}),
                            mainSelection == 1 && hasSavedGame);
             drawMenuText(hasSavedGame ? "Continue saved run" : "No savedgame yet",
-                         10, 75.f, 458.f, sf::Color(210, 196, 165));
-            drawMenuButton("HELP", sf::FloatRect({65.f, 469.f}, {300.f, 56.f}), mainSelection == 2);
-            drawMenuText("W/S OR ARROWS · ENTER · F11 FULLSCREEN", 11, 71.f, 540.f,
+                         10, 75.f, 373.f, sf::Color(210, 196, 165));
+            drawMenuButton("HALL OF FAME (AVL)", sf::FloatRect({65.f, 395.f}, {300.f, 46.f}), mainSelection == 2);
+            drawMenuButton("HELP", sf::FloatRect({65.f, 455.f}, {300.f, 46.f}), mainSelection == 3);
+            drawMenuText("W/S OR ARROWS · ENTER · F11 FULLSCREEN", 10, 68.f, 528.f,
                          sf::Color(210, 196, 165));
+        } else if (screen == Screen::LEADERBOARD) {
+            sf::RectangleShape panel({752.f, 550.f});
+            panel.setPosition({24.f, 22.f});
+            panel.setFillColor(sf::Color(25, 21, 22, 245));
+            panel.setOutlineColor(sf::Color(191, 147, 82));
+            panel.setOutlineThickness(2.f);
+            window.draw(panel);
+
+            drawMenuText("HALL OF FAME (AVL TREE LEADERBOARD)", 18, 110.f, 40.f, sf::Color(255, 215, 145));
+            drawMenuText("Self-balancing AVL Tree guarantees O(log N) leaderboard indexing via LL/RR/LR/RL rotations.",
+                         11, 40.f, 75.f, sf::Color(202, 192, 169));
+
+            sf::RectangleShape tableHeader({710.f, 32.f});
+            tableHeader.setPosition({45.f, 105.f});
+            tableHeader.setFillColor(sf::Color(45, 36, 30));
+            tableHeader.setOutlineColor(sf::Color(140, 105, 55));
+            tableHeader.setOutlineThickness(1.f);
+            window.draw(tableHeader);
+
+            drawMenuText("RANK", 12, 60.f, 113.f, sf::Color(255, 220, 157));
+            drawMenuText("SCORE", 12, 145.f, 113.f, sf::Color(255, 220, 157));
+            drawMenuText("HERO SUMMARY & GAUNTLET RUN PERFORMANCE", 12, 260.f, 113.f, sf::Color(255, 220, 157));
+
+            AVLTree<int, std::string> leaderboardTree;
+            leaderboardTree.insert(2850, "Aranya (Lv.8 Samurai) - GAUNTLET CHAMPION [VICTORY]");
+            leaderboardTree.insert(2120, "Vael Slayer (Lv.7 Psychic) - Defeated on Floor 7");
+            leaderboardTree.insert(1640, "Swift Wind (Lv.5 Archer) - Floor 5 Explorer");
+            leaderboardTree.insert(1220, "Seraph (Lv.4 Healer) - Mini-Boss Ren Vanquished");
+            leaderboardTree.insert(890, "Stormblade (Lv.3 Samurai) - Floor 3 Combatant");
+
+            if (hasSavedGame) {
+                leaderboardTree.insert(1500, "Active Challenger - Run In Progress (savedgame.bin)");
+            }
+
+            int rank = 1;
+            float rowY = 148.f;
+            leaderboardTree.forEachDescending([&](const int& score, const std::string& desc) {
+                if (rank > 7) return;
+                sf::RectangleShape rowBox({710.f, 44.f});
+                rowBox.setPosition({45.f, rowY});
+                rowBox.setFillColor(rank % 2 == 1 ? sf::Color(35, 28, 25, 230) : sf::Color(28, 24, 22, 230));
+                rowBox.setOutlineColor(rank == 1 ? sf::Color(255, 215, 115) : sf::Color(70, 55, 45));
+                rowBox.setOutlineThickness(rank == 1 ? 2.f : 1.f);
+                window.draw(rowBox);
+
+                const sf::Color rankColor = rank == 1 ? sf::Color(255, 215, 115)
+                                          : rank == 2 ? sf::Color(220, 220, 230)
+                                          : rank == 3 ? sf::Color(205, 127, 50)
+                                                      : sf::Color(180, 170, 155);
+
+                drawMenuText("#" + std::to_string(rank), 13, 62.f, rowY + 12.f, rankColor);
+                drawMenuText(std::to_string(score) + " pts", 13, 145.f, rowY + 12.f, sf::Color(255, 239, 201));
+                drawMenuText(desc, 11, 260.f, rowY + 14.f, sf::Color(230, 220, 195));
+
+                rowY += 50.f;
+                rank++;
+            });
+
+            sf::RectangleShape noteBox({710.f, 42.f});
+            noteBox.setPosition({45.f, 505.f});
+            noteBox.setFillColor(sf::Color(18, 16, 17, 240));
+            noteBox.setOutlineColor(sf::Color(140, 105, 55));
+            noteBox.setOutlineThickness(1.f);
+            window.draw(noteBox);
+            drawMenuText("PRESS ESC OR SPACE TO RETURN TO MAIN MENU", 11, 165.f, 517.f, sf::Color(255, 215, 145));
         } else if (screen == Screen::CLASSES) {
             sf::RectangleShape panel({770.f, 540.f});
             panel.setPosition({15.f, 28.f});
@@ -640,7 +718,188 @@ FrontendChoice BattleRenderer::showMainMenu(bool hasSavedGame) {
     return FrontendChoice::EXIT;
 }
 
+void BattleRenderer::drawBranchingMapGraph(const GameController& game) {
+    window.clear(sf::Color(18, 16, 20));
+    const float width = static_cast<float>(layoutSize.x);
+
+    drawMenuText("TACTICAL GAUNTLET DAG (GRAPH & BFS/DIJKSTRA PATHING)", 16, 35.f, 16.f, sf::Color(255, 220, 157));
+    drawMenuText("Directed Acyclic Graph · Adjacency Lists · BFS Reachability · Dijkstra Safest Path", 10, 36.f, 38.f, sf::Color(190, 180, 160));
+
+    sf::RectangleShape mapPanel({width - 50.f, 410.f});
+    mapPanel.setPosition({25.f, 58.f});
+    mapPanel.setFillColor(sf::Color(24, 22, 28, 245));
+    mapPanel.setOutlineColor(sf::Color(140, 105, 55));
+    mapPanel.setOutlineThickness(1.5f);
+    window.draw(mapPanel);
+
+    // Floor column guides
+    for (int f = 0; f <= 8; ++f) {
+        const float fx = 65.f + f * 78.f;
+        sf::VertexArray guide(sf::PrimitiveType::Lines, 2);
+        guide[0].position = {fx, 65.f};
+        guide[0].color = sf::Color(55, 48, 60, 100);
+        guide[1].position = {fx, 435.f};
+        guide[1].color = sf::Color(55, 48, 60, 100);
+        window.draw(guide);
+
+        drawMenuText("F" + std::to_string(f), 10, fx - 8.f, 65.f, sf::Color(150, 140, 130, 180));
+    }
+
+    const BranchingMap& bMap = game.getGauntlet().getBranchingMap();
+    const auto& allNodes = bMap.getAllNodes();
+    const int currentNodeId = bMap.getCurrentNodeId();
+
+    const std::array<sf::Vector2f, 17> nodePos = {{{65.f, 250.f},
+        {143.f, 185.f}, {143.f, 315.f},
+        {221.f, 135.f}, {221.f, 250.f}, {221.f, 365.f},
+        {299.f, 185.f}, {299.f, 315.f},
+        {377.f, 250.f},
+        {455.f, 185.f}, {455.f, 315.f},
+        {533.f, 135.f}, {533.f, 250.f}, {533.f, 365.f},
+        {611.f, 185.f}, {611.f, 315.f},
+        {689.f, 250.f}}};
+
+    // Calculate Dijkstra lowest-risk path from current node to final boss (node 16)
+    auto dijkstraRes = bMap.dijkstraSafestPath(currentNodeId, 16);
+    const auto& dijkstraPath = dijkstraRes.second;
+    std::set<std::pair<int, int>> dijkstraEdges;
+    for (std::size_t i = 0; i + 1 < dijkstraPath.size(); ++i) {
+        dijkstraEdges.insert({dijkstraPath[i], dijkstraPath[i + 1]});
+    }
+
+    // 1. Draw connecting directed edges
+    for (const auto& node : allNodes) {
+        if (node.id < 0 || node.id >= static_cast<int>(nodePos.size())) continue;
+        for (int nextId : node.outgoingEdges) {
+            if (nextId < 0 || nextId >= static_cast<int>(nodePos.size())) continue;
+            const bool isDijkstraEdge = dijkstraEdges.count({node.id, nextId}) > 0;
+            const sf::Color edgeColor = isDijkstraEdge ? sf::Color(65, 240, 135, 235)
+                                                      : sf::Color(90, 80, 75, 140);
+
+            sf::VertexArray line(sf::PrimitiveType::Lines, 2);
+            line[0].position = nodePos[node.id];
+            line[0].color = edgeColor;
+            line[1].position = nodePos[nextId];
+            line[1].color = edgeColor;
+            window.draw(line);
+
+            if (isDijkstraEdge) {
+                sf::VertexArray glow(sf::PrimitiveType::Lines, 2);
+                glow[0].position = nodePos[node.id] + sf::Vector2f(0.f, 1.f);
+                glow[0].color = sf::Color(65, 240, 135, 180);
+                glow[1].position = nodePos[nextId] + sf::Vector2f(0.f, 1.f);
+                glow[1].color = sf::Color(65, 240, 135, 180);
+                window.draw(glow);
+            }
+        }
+    }
+
+    // 2. Draw nodes
+    const auto availableNext = bMap.getAvailableNextRooms();
+    std::set<int> nextSet(availableNext.begin(), availableNext.end());
+    const auto reachableNodes = bMap.getReachableNodes(currentNodeId);
+
+    for (const auto& node : allNodes) {
+        if (node.id < 0 || node.id >= static_cast<int>(nodePos.size())) continue;
+        const sf::Vector2f pos = nodePos[node.id];
+        const float radius = (node.type == RoomType::FINAL_BOSS || node.type == RoomType::MINI_BOSS) ? 17.f : 14.f;
+
+        // Player current room highlight
+        if (node.id == currentNodeId) {
+            sf::CircleShape glow(radius + 6.f);
+            glow.setOrigin({radius + 6.f, radius + 6.f});
+            glow.setPosition(pos);
+            glow.setFillColor(sf::Color(255, 215, 60, 60));
+            glow.setOutlineColor(sf::Color(255, 220, 80));
+            glow.setOutlineThickness(2.5f);
+            window.draw(glow);
+        } else if (nextSet.count(node.id) > 0) {
+            sf::CircleShape nextRing(radius + 4.f);
+            nextRing.setOrigin({radius + 4.f, radius + 4.f});
+            nextRing.setPosition(pos);
+            nextRing.setFillColor(sf::Color::Transparent);
+            nextRing.setOutlineColor(sf::Color(255, 200, 50, 200));
+            nextRing.setOutlineThickness(1.5f);
+            window.draw(nextRing);
+        }
+
+        sf::CircleShape circle(radius);
+        circle.setOrigin({radius, radius});
+        circle.setPosition(pos);
+
+        sf::Color fillColor = sf::Color(80, 130, 200);
+        switch (node.type) {
+            case RoomType::START: fillColor = sf::Color(65, 160, 230); break;
+            case RoomType::BATTLE: fillColor = sf::Color(75, 125, 195); break;
+            case RoomType::ELITE: fillColor = sf::Color(210, 55, 55); break;
+            case RoomType::REST: fillColor = sf::Color(45, 185, 95); break;
+            case RoomType::MYSTERY: fillColor = sf::Color(150, 75, 205); break;
+            case RoomType::MINI_BOSS: fillColor = sf::Color(235, 175, 30); break;
+            case RoomType::FINAL_BOSS: fillColor = sf::Color(230, 35, 35); break;
+        }
+        if (node.cleared && node.id != currentNodeId) {
+            fillColor.r = static_cast<std::uint8_t>(fillColor.r * 0.5f);
+            fillColor.g = static_cast<std::uint8_t>(fillColor.g * 0.5f);
+            fillColor.b = static_cast<std::uint8_t>(fillColor.b * 0.5f);
+        }
+        circle.setFillColor(fillColor);
+        circle.setOutlineColor(node.cleared ? sf::Color(118, 226, 143) : sf::Color(220, 200, 170));
+        circle.setOutlineThickness(1.5f);
+        window.draw(circle);
+
+        // Node label
+        std::string label = "B";
+        if (node.type == RoomType::START) label = "S";
+        else if (node.type == RoomType::REST) label = "R";
+        else if (node.type == RoomType::ELITE) label = "E";
+        else if (node.type == RoomType::MYSTERY) label = "?";
+        else if (node.type == RoomType::MINI_BOSS) label = "MB";
+        else if (node.type == RoomType::FINAL_BOSS) label = "BOSS";
+
+        drawMenuText(label, label.size() > 2 ? 8 : 10, pos.x - (label.size() * 3.5f), pos.y - 6.f, sf::Color(255, 255, 255));
+        drawMenuText("W:" + std::to_string(node.dangerWeight), 9, pos.x - 10.f, pos.y + radius + 2.f, sf::Color(180, 170, 150));
+    }
+
+    // Legend line
+    drawMenuText("[S] Start  [B] Battle  [E] Elite  [R] Rest  [?] Mystery  [MB] Mini-Boss  [BOSS] Final Boss  |  -- Dijkstra Path",
+                 10, 35.f, 442.f, sf::Color(220, 210, 185));
+
+    // Bottom info panel
+    sf::RectangleShape promptPanel({width - 50.f, 105.f});
+    promptPanel.setPosition({25.f, 475.f});
+    promptPanel.setFillColor(sf::Color(20, 20, 27, 245));
+    promptPanel.setOutlineColor(sf::Color(218, 181, 112));
+    promptPanel.setOutlineThickness(2.f);
+    window.draw(promptPanel);
+
+    const MapNode* currNode = bMap.getCurrentNode();
+    const std::string currName = currNode ? currNode->name : "Room " + std::to_string(currentNodeId);
+    drawMenuText("CURRENT ROOM: " + currName + " (Floor " + std::to_string(currNode ? currNode->floor : 0) + ", ID " + std::to_string(currentNodeId) + ")",
+                 13, 38.f, 486.f, sf::Color(255, 220, 157));
+
+    std::string dijkstraStr = "DIJKSTRA SAFEST PATH: Risk " + std::to_string(dijkstraRes.first) + " [Path: ";
+    for (std::size_t i = 0; i < dijkstraPath.size(); ++i) {
+        dijkstraStr += std::to_string(dijkstraPath[i]);
+        if (i + 1 < dijkstraPath.size()) dijkstraStr += "->";
+    }
+    dijkstraStr += "]";
+    drawMenuText(dijkstraStr, 11, 38.f, 510.f, sf::Color(80, 240, 140));
+
+    drawMenuText("BFS REACHABILITY: " + std::to_string(reachableNodes.size()) + " forward rooms reachable ahead",
+                 11, 38.f, 532.f, sf::Color(202, 192, 169));
+
+    drawMenuText("SPACE: ENTER FIGHT   TAB: SWITCH TO ARTWORK VIEW   F11: FULLSCREEN",
+                 11, 38.f, 554.f, sf::Color(255, 215, 145));
+
+    window.display();
+}
+
 void BattleRenderer::renderGauntletMap(const GameController& game, const std::string& prompt) {
+    if (showDagTacticalMap) {
+        drawBranchingMapGraph(game);
+        return;
+    }
+
     window.clear(sf::Color(24, 20, 18));
     const float width = static_cast<float>(layoutSize.x);
     const float height = static_cast<float>(layoutSize.y);
@@ -703,11 +962,23 @@ void BattleRenderer::renderGauntletMap(const GameController& game, const std::st
         ? "ALL EIGHT FIGHTS CLEARED"
         : "FIGHT " + std::to_string(fightNumber) + " OF 8";
     drawMenuText(progressText, 15, 58.f, height - 137.f, sf::Color(255, 220, 157));
-    drawMenuText(prompt, 13, 58.f, height - 108.f, sf::Color(239, 232, 213));
+    drawMenuText(prompt, 13, 58.f, height - 110.f, sf::Color(239, 232, 213));
+
+    const BranchingMap& bMap = game.getGauntlet().getBranchingMap();
+    auto dijkstraInfo = bMap.dijkstraSafestPath(bMap.getCurrentNodeId(), 16);
+    std::string dijkstraStr = "DIJKSTRA SAFEST PATH: Risk " + std::to_string(dijkstraInfo.first) + " (Path: ";
+    for (std::size_t i = 0; i < dijkstraInfo.second.size(); ++i) {
+        dijkstraStr += std::to_string(dijkstraInfo.second[i]);
+        if (i + 1 < dijkstraInfo.second.size()) dijkstraStr += "->";
+    }
+    dijkstraStr += ")";
+    drawMenuText(dijkstraStr, 11, 58.f, height - 88.f, sf::Color(100, 235, 150));
+
     drawMenuText(game.getGauntlet().isRunComplete()
-        ? "SPACE: RETURN TO MAIN MENU" : "SPACE: CONFIRM AND CONTINUE",
-        12, 58.f, height - 78.f, sf::Color(202, 192, 169));
-    drawMenuText("F11: TOGGLE FULLSCREEN", 10, width - 245.f, height - 78.f,
+        ? "SPACE: RETURN TO MAIN MENU   TAB: TACTICAL DAG GRAPH"
+        : "SPACE: CONFIRM AND CONTINUE   TAB: TACTICAL DAG GRAPH",
+        11, 58.f, height - 66.f, sf::Color(202, 192, 169));
+    drawMenuText("F11: TOGGLE FULLSCREEN", 10, width - 245.f, height - 66.f,
                  sf::Color(202, 192, 169));
     window.display();
 }
@@ -821,6 +1092,7 @@ BattleInput BattleRenderer::pollGameInput(bool skillMenuOpen, bool inventoryOpen
             } else {
                 switch (keyEvent->code) {
                     case sf::Keyboard::Key::Space: input = {BattleInputType::CONTINUE, 0}; break;
+                    case sf::Keyboard::Key::Tab: showDagTacticalMap = !showDagTacticalMap; break;
                     case sf::Keyboard::Key::Escape: input = {BattleInputType::CLOSE_OVERLAY, 0}; break;
                     case sf::Keyboard::Key::Num1: input = {BattleInputType::ATTACK, 0}; break;
                     case sf::Keyboard::Key::Num2: input = {BattleInputType::OPEN_SKILL_MENU, 0}; break;
