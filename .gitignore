@@ -19,6 +19,7 @@ savedgame.bin
 *.zip
 *.tar.gz
 *.rar
+!docs/*.zip
 
 # IDE / Editor configuration
 .vscode/
