@@ -1,0 +1,307 @@
+@font-face {
+    font-family: 'PressStart2P';
+    src: url('assets/fonts/PressStart2P.ttf') format('truetype');
+    font-display: swap;
+}
+
+:root {
+    --bg-dark: #0a0d13;
+    --panel-bg: #10161f;
+    --panel-border: #cd9d56;
+    --panel-inner: #504132;
+    --gold: #f5cd6e;
+    --text-white: #f8fafc;
+    --text-muted: #94a3b8;
+    --accent-blue: #38bdf8;
+    --accent-green: #4ade80;
+    --accent-red: #f87171;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: var(--bg-dark);
+    color: var(--text-white);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background-image: 
+        radial-gradient(circle at 50% 15%, rgba(45, 60, 85, 0.25) 0%, transparent 60%),
+        linear-gradient(180deg, #0d121b 0%, #080a0e 100%);
+    overflow-x: hidden;
+}
+
+/* Header */
+header {
+    width: 100%;
+    max-width: 960px;
+    padding: 24px 16px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+}
+
+.title-badge {
+    display: inline-block;
+    font-family: 'PressStart2P', monospace;
+    font-size: 10px;
+    color: var(--panel-border);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    border: 1px solid rgba(205, 157, 86, 0.4);
+    border-radius: 999px;
+    background: rgba(205, 157, 86, 0.08);
+}
+
+h1 {
+    font-family: 'PressStart2P', monospace;
+    font-size: 26px;
+    color: #fff;
+    text-shadow: 0 0 16px rgba(245, 205, 110, 0.4);
+    letter-spacing: 1px;
+    margin-top: 4px;
+}
+
+.subtitle {
+    font-size: 14px;
+    color: var(--text-muted);
+    max-width: 600px;
+}
+
+/* Action Links */
+.header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 6px;
+}
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 18px;
+    font-family: 'PressStart2P', monospace;
+    font-size: 11px;
+    text-decoration: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btn-primary {
+    background: #1c2635;
+    color: var(--gold);
+    border: 2px solid var(--panel-border);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.btn-primary:hover {
+    background: #253347;
+    border-color: #f5cd6e;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(245, 205, 110, 0.25);
+}
+
+.btn-secondary {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+.btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-white);
+    border-color: rgba(148, 163, 184, 0.6);
+}
+
+/* Game Stage */
+.stage-container {
+    width: 100%;
+    max-width: 860px;
+    padding: 0 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 12px 0 24px;
+}
+
+.arcade-frame {
+    position: relative;
+    width: 100%;
+    max-width: 800px;
+    background: #000;
+    border: 3px solid var(--panel-border);
+    border-radius: 6px;
+    box-shadow: 
+        0 12px 36px rgba(0, 0, 0, 0.8),
+        0 0 24px rgba(205, 157, 86, 0.15);
+    overflow: hidden;
+}
+
+#gameCanvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    image-rendering: pixelated;
+    background: #000;
+}
+
+/* Overlay controls toolbar */
+.stage-toolbar {
+    width: 100%;
+    max-width: 800px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    background: #0e141d;
+    border: 1px solid rgba(205, 157, 86, 0.3);
+    border-top: none;
+    border-radius: 0 0 6px 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.toolbar-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+.tool-btn {
+    background: #16202c;
+    border: 1px solid rgba(205, 157, 86, 0.4);
+    color: #e2e8f0;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.1s;
+}
+
+.tool-btn:hover {
+    background: #233245;
+    border-color: var(--gold);
+    color: #fff;
+}
+
+/* Touch controls for mobile / mouse clicking */
+.touch-bar {
+    width: 100%;
+    max-width: 800px;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.touch-btn {
+    padding: 10px 4px;
+    background: #141c28;
+    color: #e2e8f0;
+    border: 1px solid var(--panel-inner);
+    border-radius: 4px;
+    font-family: 'PressStart2P', monospace;
+    font-size: 9px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.1s ease;
+    user-select: none;
+}
+
+.touch-btn:hover, .touch-btn:active {
+    background: #223044;
+    border-color: var(--gold);
+    color: var(--gold);
+    transform: translateY(-1px);
+}
+
+/* Feature Sections */
+.info-section {
+    width: 100%;
+    max-width: 820px;
+    padding: 24px 16px;
+}
+
+.info-card {
+    background: #111722;
+    border: 1px solid rgba(205, 157, 86, 0.25);
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.info-card h2 {
+    font-family: 'PressStart2P', monospace;
+    font-size: 14px;
+    color: var(--gold);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+}
+
+.class-card {
+    background: #161e2b;
+    border: 1px solid #2d3b4e;
+    border-radius: 6px;
+    padding: 14px;
+}
+
+.class-card h3 {
+    font-family: 'PressStart2P', monospace;
+    font-size: 12px;
+    color: var(--accent-blue);
+    margin-bottom: 6px;
+}
+
+.class-card p {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.dsa-tag {
+    display: inline-block;
+    padding: 2px 8px;
+    background: rgba(56, 189, 248, 0.12);
+    color: var(--accent-blue);
+    border-radius: 4px;
+    font-size: 11px;
+    font-family: monospace;
+    margin-right: 6px;
+    margin-top: 6px;
+}
+
+footer {
+    width: 100%;
+    text-align: center;
+    padding: 32px 16px;
+    font-size: 12px;
+    color: #64748b;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    margin-top: auto;
+}
+
+@media (max-width: 640px) {
+    h1 { font-size: 18px; }
+    .touch-bar { grid-template-columns: repeat(3, 1fr); }
+    .grid-2 { grid-template-columns: 1fr; }
+}
